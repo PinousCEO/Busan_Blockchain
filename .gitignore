@@ -1,0 +1,18 @@
+node_modules/
+web/dist/
+web/public/vendor/
+.env
+
+# 실행 자료(원자료·캐시·DB·키·생성물)
+data/raw/
+data/cache/
+data/audio/
+data/uploads/
+data/gen/
+data/shots/
+data/keys/
+data/solana/
+data/app.db*
+data/app.devnet.db*
+data/*.log
+data/verify-flow-result.json

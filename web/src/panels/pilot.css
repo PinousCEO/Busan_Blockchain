@@ -1,0 +1,48 @@
+.pilot-work { padding: 20px clamp(12px, 4%, 24px) 30px; color: var(--ink); }
+.pilot-work h3 { margin: 0 0 4px; font-size: 23px; letter-spacing: -.04em; }
+.pilot-work h4 { margin: 0 0 6px; font-size: 16px; letter-spacing: -.02em; }
+.pilot-work p, .pilot-work label { font-size: 14px; line-height: 1.6; margin: 5px 0 8px; }
+.pilot-work small, .pw-sub { font-size: 12px; line-height: 1.55; color: var(--ink2); overflow-wrap: anywhere; }
+.pilot-work section { margin-top: 20px; padding-top: 18px; border-top: 1px solid #ddd; }
+.pw-empty { margin-top: 16px; border: 1px solid #d7dfdc; border-radius: 12px; padding: 16px; background: #f4f8f6; }
+.pilot-work details { padding: 8px 0; }
+.pilot-work summary { cursor: pointer; font-size: 14px; font-weight: 650; padding: 5px 0; }
+.pilot-work fieldset { display: grid; gap: 8px; padding: 4px 0; margin: 0; min-width: 0; border: none; }
+.pilot-work label { display: grid; gap: 4px; }
+.pilot-work :is(input:not([type=checkbox]), textarea, select) { width: 100%; min-height: 40px; padding: 8px; box-sizing: border-box; min-width: 0; border: 1px solid #919997; border-radius: 7px; background: #fff; color: var(--ink); font: inherit; }
+.pilot-work textarea { min-height: 68px; resize: vertical; }
+.pilot-work .btn { justify-self: start; min-height: 40px; }
+.pilot-work .pw-closures { display: block; }
+.pw-closures legend { font-size: 13px; margin: 6px 0; }
+.pw-date-grid, .pw-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.pw-date-grid label { position: relative; margin: 0; cursor: pointer; }
+.pw-date-grid input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.pw-date-grid span { display: grid; place-items: center; min-height: 36px; border: 1px solid #c8cfcc; border-radius: 5px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.pw-date-grid input:checked + span { background: #354941; color: white; }
+.pw-date-grid input:focus-visible + span, .pilot-work :is(button,summary,a):focus-visible { outline: 2px solid #12654c; outline-offset: 1px; }
+.pw-stats { display: flex; gap: 24px; padding: 6px 0 12px; }
+.pw-stats strong, .pw-stats small, .pw-day > small { display: block; }
+.pw-stats strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.pw-calendar .pw-cell { background: white; border: 1px solid #c9cecb; border-radius: 6px; padding: 5px 1px; min-height: 48px; line-height: 1.2; color: #35443e; }
+.pw-cell span { display: block; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pw-cell small { color: inherit; font-size: 10px; line-height: 1.2; display: block; margin-top: 3px; word-break: keep-all; }
+.pw-calendar .closed { background: #f0f1f0; color: #585d5a; }
+.pw-calendar :is(.zero,.matched) { background: #e3f2e9; color: #13583c; }
+.pw-calendar :is(.mismatch,.needs_pos,.needs_entry,.needs_amount) { background: #fff2db; color: #784a0c; }
+.pw-calendar [aria-pressed=true] { box-shadow: inset 0 0 0 2px #245040; }
+.pilot-work .pw-day { padding: 12px; margin: 10px 0; background: #f6f7f6; border: 0; border-radius: 9px; }
+.pw-day h4 span { font-size: 12px; font-weight: 500; }
+.pw-ledger { margin: 6px 0; font-size: 13px; }
+.pw-ledger div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.pw-ledger dt { flex-shrink: 0; }
+.pw-ledger dd { margin: 0; text-align: right; }
+.pw-form .pw-check { display: flex; align-items: center; gap: 7px; }
+.pw-form code { display: block; white-space: normal; overflow-wrap: anywhere; padding: 6px; font-size: 12px; }
+.pw-table { width: 100%; border-collapse: collapse; margin: 12px 0 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pw-table caption { text-align: left; font-weight: 650; padding: 4px 0; }
+.pw-table th, .pw-table td { text-align: right; padding: 7px 2px; border-bottom: 1px solid #e3e5e3; }
+.pw-table th:first-child { text-align: left; }
+.pw-table thead th { font-weight: 500; color: var(--ink2); }
+.pw-history { border-bottom: 1px solid #ddd; }
+.pw-history p, .pw-ledger dd { overflow-wrap: anywhere; white-space: pre-line; }
+.pw-feedback:not(:empty) { position: sticky; bottom: 4px; z-index: 2; pointer-events: none; background: #263a32; color: white; border-radius: 8px; padding: 8px 12px; margin-top: 12px; font-size: 13px; }

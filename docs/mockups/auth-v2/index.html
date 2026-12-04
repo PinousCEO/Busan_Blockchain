@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>로그인·회원 가입·내 페이지 — 레퍼런스 기반 시안</title>
+<link rel="stylesheet" href="../../../node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="../../../node_modules/@fontsource/ibm-plex-mono/400.css">
+<style>
+:root { --paper:#F1EEE8; --sheet:#FBFAF7; --ink:#12171C; --ink2:#49535B; --ink3:#7B858C; --line:#12171C; --hair:#D8D4CC; --accent:#F0441F;
+  --sans:'Pretendard Variable',Pretendard,sans-serif; --mono:'IBM Plex Mono',monospace; }
+* { box-sizing:border-box; margin:0; padding:0; } body { font-family:var(--sans); color:var(--ink); background:#E4E1DA; -webkit-font-smoothing:antialiased; }
+a { color:inherit; text-decoration:none; } button { font:inherit; color:inherit; background:none; border:0; }
+
+/* 보드: 레퍼런스(왼쪽) → 우리 시안(오른쪽) */
+.board { padding:40px; display:grid; gap:48px; }
+.pair { display:grid; grid-template-columns:720px 1600px; gap:40px; align-items:start; }
+.pair h2 { grid-column:1 / -1; font-size:30px; font-weight:800; letter-spacing:-.04em; border-top:3px solid var(--ink); padding-top:12px; }
+.pair h2 small { font-size:17px; font-weight:500; color:var(--ink2); margin-left:12px; letter-spacing:-.01em; }
+.ref img { width:720px; display:block; border:1px solid var(--ink); }
+.ref p { font-size:16px; line-height:1.6; color:var(--ink2); margin-top:12px; } .ref p b { color:var(--ink); }
+.ref .src { font-family:var(--mono); font-size:13px; color:var(--ink3); margin-top:8px; display:block; }
+.screen { width:1600px; height:900px; position:relative; overflow:hidden; background:var(--paper); border:1px solid var(--ink); }
+body.solo { background:var(--paper); } body.solo .board { padding:0; } body.solo .pair { display:none; } body.solo .pair.on { display:block; } body.solo .pair.on > :not(.screen) { display:none; } body.solo .screen { border:0; }
+
+/* 공통 조각 */
+.logo { display:flex; align-items:center; gap:10px; font-size:19px; font-weight:800; letter-spacing:-.04em; }
+.logo svg { display:block; }
+.field { display:grid; gap:8px; } .field label { font-size:15px; font-weight:600; display:flex; justify-content:space-between; } .field label a { font-weight:500; text-decoration:underline; text-underline-offset:3px; color:var(--ink2); }
+.input { height:52px; border:1px solid var(--ink); background:#fff; padding:0 16px; display:flex; align-items:center; font-size:16px; color:#9AA1A6; } .input.v { color:var(--ink); }
+.btn-ink { height:52px; background:var(--ink); color:#fff; font-size:16px; font-weight:700; display:flex; align-items:center; justify-content:center; width:100%; }
+.btn-line { height:52px; border:1px solid var(--ink); font-size:16px; font-weight:600; display:flex; align-items:center; justify-content:center; width:100%; background:#fff; }
+.or { display:flex; align-items:center; gap:14px; font-size:14px; color:var(--ink3); } .or::before, .or::after { content:''; flex:1; height:1px; background:var(--hair); }
+.u { text-decoration:underline; text-underline-offset:3px; }
+
+/* ── 1. 지도 화면의 계정 버튼 (카카오맵) ── */
+.map { position:absolute; inset:0; background:url(map.png) center/cover; }
+.rail { position:absolute; left:22px; top:20px; bottom:26px; width:304px; background:var(--sheet); border:1px solid var(--ink); }
+.rail .head { height:56px; border-bottom:1px solid var(--ink); display:flex; align-items:center; padding:0 12px; }
+.rail .tabs { display:flex; border-bottom:1px solid var(--ink); } .rail .tabs div { flex:1; height:40px; display:grid; place-items:center; font-size:13.5px; font-weight:650; color:var(--ink3); } .rail .tabs div.on { background:var(--ink); color:#fff; }
+.rail .body { padding:16px; } .rail h3 { font-size:21px; font-weight:800; letter-spacing:-.04em; } .rail .meta { font-family:var(--mono); font-size:10.5px; color:var(--ink3); margin:4px 0 12px; }
+.rail .row { display:grid; grid-template-columns:72px 1fr 48px; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid #E7E3DB; font-size:13.5px; font-weight:700; } .rail .row i { height:4px; background:var(--ink); } .rail .row span { font-family:var(--mono); font-size:10.5px; font-weight:400; color:var(--ink2); text-align:right; }
+.corner { position:absolute; right:22px; top:20px; display:flex; gap:6px; align-items:center; }
+.tool { width:42px; height:42px; background:#fff; border:1px solid var(--ink); display:grid; place-items:center; }
+.signin { height:42px; padding:0 16px; background:#fff; border:1px solid var(--ink); font-size:15px; font-weight:700; display:flex; align-items:center; }
+.who { height:42px; padding:0 12px 0 5px; background:#fff; border:1px solid var(--ink); display:flex; align-items:center; gap:9px; font-size:15px; font-weight:700; }
+.who .av { width:32px; height:32px; background:var(--ink); color:#fff; display:grid; place-items:center; font-size:14px; font-weight:800; }
+.who .badge { min-width:20px; height:20px; padding:0 5px; background:var(--accent); color:#fff; font-size:12px; font-weight:800; display:grid; place-items:center; }
+.drop { position:absolute; right:22px; top:68px; width:250px; background:#fff; border:1px solid var(--ink); }
+.drop .h { padding:14px 16px; border-bottom:1px solid var(--hair); } .drop .h b { display:block; font-size:16px; } .drop .h span { font-size:13px; color:var(--ink3); }
+.drop a { display:flex; justify-content:space-between; padding:12px 16px; font-size:15px; border-bottom:1px solid #EFECE6; } .drop a em { font-style:normal; font-size:13px; font-weight:700; color:var(--accent); } .drop a.last { border-bottom:0; color:var(--ink3); }
+.mk { position:absolute; font-family:var(--mono); font-size:12px; background:var(--ink); color:#fff; padding:3px 7px; }
+
+/* ── 2. 로그인 페이지 (Gumroad) ── */
+.gl { position:absolute; inset:0; display:grid; grid-template-columns:860px 1fr; }
+.gl .left { background:var(--paper); display:flex; flex-direction:column; border-right:1px solid var(--ink); }
+.gl .top { padding:30px 48px 0; display:flex; justify-content:space-between; align-items:center; }
+.gl .top a { font-size:15.5px; } .gl h1 { padding:22px 48px 26px; font-size:44px; font-weight:700; letter-spacing:-.04em; border-bottom:1px solid var(--ink); }
+.gl form { padding:46px 96px 0; display:grid; gap:22px; } .gl .foot { padding:22px 96px 0; display:flex; justify-content:space-between; font-size:14.5px; color:var(--ink2); }
+.gl .right { background:url(twin.png) center 30%/cover; position:relative; } .gl .right span { position:absolute; left:20px; bottom:18px; font-family:var(--mono); font-size:12px; color:var(--ink2); background:rgba(251,250,247,.85); padding:3px 8px; }
+
+/* ── 3. 회원 가입 (Are.na) ── */
+.an { position:absolute; inset:0; background:#fff; }
+.an .top { height:68px; display:flex; justify-content:space-between; align-items:center; padding:0 28px; }
+.an .top a { height:34px; padding:0 14px; background:#F1F1EF; font-size:14.5px; font-weight:700; display:flex; align-items:center; }
+.an .col { width:520px; margin:50px auto 0; display:grid; gap:18px; }
+.an h1 { font-size:28px; font-weight:800; letter-spacing:-.04em; margin-bottom:6px; }
+.an .input { background:#F4F4F2; border:0; height:50px; } .an .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.an .chk { display:flex; gap:10px; align-items:flex-start; font-size:14.5px; color:var(--ink2); line-height:1.5; } .an .chk i { width:18px; height:18px; border:1px solid #8A9096; flex:none; margin-top:2px; } .an .chk i.on { background:var(--ink); border-color:var(--ink); }
+.an .act { display:flex; justify-content:flex-end; } .an .act .btn-ink { width:auto; padding:0 26px; height:44px; }
+.an .already { text-align:center; font-size:14.5px; color:var(--ink2); } .an .already b { color:var(--ink); }
+.an .hint { font-size:13px; color:var(--ink3); margin-top:-8px; }
+
+/* ── 4. 로그인 또는 가입 한 단계 (Kickstarter) ── */
+.ks { position:absolute; inset:0; background:#F7F6F3; }
+.ks .bar { height:68px; background:#fff; border-bottom:1px solid var(--hair); display:grid; place-items:center; }
+.ks .card { width:400px; margin:36px auto 0; background:#fff; border:1px solid var(--hair); padding:28px 26px 26px; display:grid; gap:18px; }
+.ks h1 { font-size:27px; font-weight:700; letter-spacing:-.04em; } .ks .note { font-size:14px; line-height:1.6; color:var(--ink2); text-align:center; }
+.ks .input { height:48px; border-color:#B9BCBF; }
+
+/* ── 5. 내 페이지 (계정 설정 페이지) ── */
+.mp { position:absolute; inset:0; background:#fff; }
+.mp .bar { height:64px; border-bottom:1px solid var(--ink); display:flex; align-items:center; padding:0 28px; gap:28px; }
+.mp .bar .sp { flex:1; } .mp .bar a { font-size:15px; color:var(--ink2); } .mp .bar .who { border-color:var(--hair); }
+.mp .wrap { display:grid; grid-template-columns:220px 1fr; gap:56px; padding:40px 80px 0 80px; }
+.mp nav { display:grid; gap:2px; align-content:start; } .mp nav a { padding:10px 12px; font-size:15.5px; color:var(--ink2); display:flex; justify-content:space-between; } .mp nav a.on { background:#F1EFEA; color:var(--ink); font-weight:700; } .mp nav a em { font-style:normal; font-weight:800; color:var(--accent); font-size:14px; }
+.mp nav hr { border:0; border-top:1px solid var(--hair); margin:10px 0; }
+.mp h1 { font-size:30px; font-weight:800; letter-spacing:-.04em; } .mp .sub { font-size:15px; color:var(--ink3); margin-top:6px; }
+.mp .sum { display:flex; gap:56px; margin:28px 0 34px; padding-bottom:26px; border-bottom:1px solid var(--hair); } .mp .sum span { font-size:14px; color:var(--ink3); display:block; } .mp .sum b { font-size:28px; font-weight:800; letter-spacing:-.04em; } .mp .sum b.r { color:var(--accent); }
+.mp h2 { font-size:18px; font-weight:800; letter-spacing:-.03em; margin-bottom:10px; }
+.mp table { width:100%; border-collapse:collapse; font-size:15px; margin-bottom:34px; } .mp th { text-align:left; font-size:13px; font-weight:600; color:var(--ink3); padding:9px 0; border-bottom:1px solid var(--ink); } .mp td { padding:15px 0; border-bottom:1px solid var(--hair); } .mp td.n { text-align:right; font-variant-numeric:tabular-nums; } .mp th.n { text-align:right; }
+.mp td b { font-weight:700; } .mp td .st { font-size:13px; font-weight:700; color:#1F7A4D; } .mp td .go { font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.mp td .due { color:var(--accent); font-weight:700; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="logo" viewBox="0 0 32 32"><rect width="32" height="32" fill="#12171C"/><path d="M7 22 16 8l9 14" fill="none" stroke="#F0441F" stroke-width="3"/><circle cx="16" cy="22" r="2.6" fill="#F1EEE8"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4" fill="none" stroke="#12171C" stroke-width="1.6"/></symbol>
+  <symbol id="loc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="#12171C" stroke-width="1.6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="#12171C" stroke-width="1.6"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</defs></svg>
+
+<div class="board">
+
+  <!-- 1 -->
+  <section class="pair" id="p1">
+    <h2>1. 지도 화면에서 계정이 놓이는 자리<small>레퍼런스: 카카오맵</small></h2>
+    <div class="ref"><img src="../refs/kakaomap.png"><span class="src">map.kakao.com — 2026-12-03 캡처</span>
+      <p><b>따라 한 점</b> — 지도를 덮는 상단 바가 없습니다. 오른쪽 위 구석, 지도 도구 버튼 옆에 <b>‘로그인’ 글자 버튼 하나</b>만 둡니다. 로그인하면 그 자리가 내 이름으로 바뀝니다.</p>
+      <p>지금 화면의 상단 바·주홍색 회원 가입 버튼은 빼고, 회원 가입은 로그인 페이지 안에서 들어갑니다.</p></div>
+    <div class="screen">
+      <div class="map"></div>
+      <div class="rail"><div class="head"><span class="logo"><svg width="32" height="32"><use href="#logo"/></svg>부산 트윈</span></div><div class="tabs"><div class="on">지역</div><div>레이어</div></div>
+        <div class="body"><h3>부산 16개 구·군</h3><p class="meta">등록 업소 157,296곳 · 기준 2026-09-30</p>
+          <div class="row">부산진구<i style="width:100%"></i><span>20,668</span></div><div class="row">해운대구<i style="width:84%"></i><span>17,477</span></div><div class="row">동래구<i style="width:57%"></i><span>11,804</span></div><div class="row">사하구<i style="width:52%"></i><span>10,710</span></div><div class="row">수영구<i style="width:49%"></i><span>10,205</span></div><div class="row">남구<i style="width:45%"></i><span>9,326</span></div></div></div>
+      <div class="corner"><span class="tool"><svg width="20" height="20"><use href="#layers"/></svg></span><span class="tool"><svg width="20" height="20"><use href="#loc"/></svg></span><span class="signin">로그인</span></div>
+    </div>
+  </section>
+
+  <!-- 1-b -->
+  <section class="pair" id="p1b">
+    <h2>1-b. 로그인한 뒤 같은 자리<small>레퍼런스: 카카오맵 + Airbnb 계정 메뉴</small></h2>
+    <div class="ref"><img src="../refs/airbnb.png"><span class="src">airbnb.co.kr — 오른쪽 위 계정 버튼</span>
+      <p><b>따라 한 점</b> — 이름(프로필) 버튼을 누르면 짧은 목록이 아래로 열립니다. 목록은 4줄 이내, 장식 없이 글자만.</p>
+      <p>투표할 안건이 있으면 이름 옆에 숫자만 붙입니다.</p></div>
+    <div class="screen">
+      <div class="map"></div>
+      <div class="rail"><div class="head"><span class="logo"><svg width="32" height="32"><use href="#logo"/></svg>부산 트윈</span></div><div class="tabs"><div class="on">지역</div><div>레이어</div></div>
+        <div class="body"><h3>부산 16개 구·군</h3><p class="meta">등록 업소 157,296곳 · 기준 2026-09-30</p>
+          <div class="row">부산진구<i style="width:100%"></i><span>20,668</span></div><div class="row">해운대구<i style="width:84%"></i><span>17,477</span></div><div class="row">동래구<i style="width:57%"></i><span>11,804</span></div><div class="row">사하구<i style="width:52%"></i><span>10,710</span></div></div></div>
+      <div class="corner"><span class="tool"><svg width="20" height="20"><use href="#layers"/></svg></span><span class="tool"><svg width="20" height="20"><use href="#loc"/></svg></span><span class="who"><span class="av">부</span>부산사람<span class="badge">1</span><svg width="14" height="14"><use href="#chev"/></svg></span></div>
+      <div class="drop"><div class="h"><b>부산사람</b><span>참여한 사업 1건</span></div><a>내 페이지</a><a>투표할 안건<em>1건</em></a><a>지갑</a><a class="last">로그아웃</a></div>
+    </div>
+  </section>
+
+  <!-- 2 -->
+  <section class="pair" id="p2">
+    <h2>2. 로그인 페이지<small>레퍼런스: Gumroad</small></h2>
+    <div class="ref"><img src="../refs/gumroad.png"><span class="src">gumroad.com/login — 2026-12-03 캡처</span>
+      <p><b>따라 한 점</b> — 왼쪽은 상표, ‘로그인’ 제목, 가로선, 입력란만. 오른쪽 위에 ‘회원 가입’ 링크 하나.</p>
+      <p>오른쪽 절반은 Gumroad가 자기 그림을 쓰듯 <b>우리 3D 트윈 화면을 그대로</b> 씁니다. 그림 위에 문구·그라데이션을 얹지 않습니다.</p></div>
+    <div class="screen">
+      <div class="gl">
+        <div class="left">
+          <div class="top"><span class="logo"><svg width="32" height="32"><use href="#logo"/></svg>부산 트윈</span><a class="u">회원 가입</a></div>
+          <h1>로그인</h1>
+          <form><div class="field"><label>별명</label><div class="input v">부산사람</div></div><div class="field"><label>비밀번호<a>비밀번호를 잊으셨나요?</a></label><div class="input v">••••••••</div></div><button class="btn-ink" type="button">로그인</button></form>
+          <div class="foot"><span>공개 IR과 질문은 로그인 없이 볼 수 있습니다.</span><a class="u">지도로 돌아가기</a></div>
+        </div>
+        <div class="right"><span>부산 남구 대연6동 · 3D 트윈</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 -->
+  <section class="pair" id="p3">
+    <h2>3. 회원 가입 페이지<small>레퍼런스: Are.na</small></h2>
+    <div class="ref"><img src="../refs/arena.png"><span class="src">are.na/sign_up — 2026-12-03 캡처</span>
+      <p><b>따라 한 점</b> — 흰 바탕 가운데 한 줄 폼. 설명 문단 없이 입력란과 동의 체크만. 버튼은 오른쪽 끝, 작게.</p>
+      <p>오른쪽 위에 ‘로그인’ 버튼, 아래에 ‘이미 회원이신가요? 로그인’.</p></div>
+    <div class="screen">
+      <div class="an">
+        <div class="top"><span class="logo"><svg width="30" height="30"><use href="#logo"/></svg>부산 트윈</span><a>로그인</a></div>
+        <div class="col">
+          <h1>회원 가입</h1>
+          <div class="input">별명 (2~16자)</div>
+          <p class="hint">별명은 투표·질문 기록에 공개됩니다.</p>
+          <div class="two"><div class="input">비밀번호</div><div class="input">비밀번호 확인</div></div>
+          <div class="chk"><i class="on"></i>한 사람이 계정 하나만 씁니다. 경영 의결은 회원 한 명당 한 표입니다.</div>
+          <div class="chk"><i></i>이용약관과 개인정보 처리방침에 동의합니다 *</div>
+          <div class="act"><button class="btn-ink" type="button">가입하기</button></div>
+          <p class="already">이미 회원이신가요? <b class="u">로그인</b></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <section class="pair" id="p4">
+    <h2>4. (다른 안) 로그인과 가입을 한 화면으로<small>레퍼런스: Kickstarter</small></h2>
+    <div class="ref"><img src="../refs/kickstarter.png"><span class="src">kickstarter.com/login — 2026-12-03 캡처</span>
+      <p><b>따라 한 점</b> — 상단에 상표만 있는 얇은 띠, 가운데 작은 카드. ‘로그인 또는 회원 가입’ 하나로, 별명을 넣으면 있는 계정이면 비밀번호, 없으면 가입으로 이어집니다.</p>
+      <p>2·3번보다 단순합니다. 둘 중 하나를 고르시면 됩니다.</p></div>
+    <div class="screen">
+      <div class="ks">
+        <div class="bar"><span class="logo"><svg width="30" height="30"><use href="#logo"/></svg>부산 트윈</span></div>
+        <div class="card">
+          <h1>로그인 또는 회원 가입</h1>
+          <div class="field"><label>별명</label><div class="input v">부산사람</div></div>
+          <button class="btn-ink" type="button">계속</button>
+          <div class="or">처음이면 다음 화면에서 바로 가입합니다</div>
+          <p class="note">공개 IR과 질문은 로그인 없이 볼 수 있습니다.<br><a class="u">지도로 돌아가기</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section class="pair" id="p5">
+    <h2>5. 내 페이지<small>레퍼런스: 계정 설정 화면의 일반 구성(Vercel·Stripe 등)</small></h2>
+    <div class="ref"><span class="src" style="font-size:15px;border:1px dashed #7B858C;padding:16px;display:block;line-height:1.6">로그인해야 보이는 화면이라 캡처하지 못했습니다.<br>왼쪽 짧은 메뉴 + 오른쪽 표로 된 계정 화면 구성을 따랐습니다.</span>
+      <p><b>따라 한 점</b> — 지도 위 패널이 아니라 별도 페이지. 왼쪽에 짧은 메뉴(요약·투표·참여한 사업·지갑·계정), 오른쪽은 표로 정리.</p>
+      <p>큰 숫자 카드·색 띠 없이, 숫자 세 개와 표 두 개가 전부입니다.</p></div>
+    <div class="screen">
+      <div class="mp">
+        <div class="bar"><span class="logo"><svg width="30" height="30"><use href="#logo"/></svg>부산 트윈</span><a>지도</a><span class="sp"></span><span class="who"><span class="av">부</span>부산사람<span class="badge">1</span><svg width="14" height="14"><use href="#chev"/></svg></span></div>
+        <div class="wrap">
+          <nav><a class="on">요약</a><a>투표할 안건<em>1</em></a><a>참여한 사업</a><a>지갑</a><hr><a>계정</a><a>로그아웃</a></nav>
+          <div>
+            <h1>부산사람</h1><p class="sub">회원 · 가입 2026-12-02</p>
+            <div class="sum"><div><span>예치한 금액</span><b>3,695만원</b></div><div><span>받은 금액</span><b>1,154만원</b></div><div><span>투표할 안건</span><b class="r">1건</b></div></div>
+            <h2>투표할 안건</h2>
+            <table><thead><tr><th>안건</th><th>사업</th><th>마감</th><th class="n"></th></tr></thead>
+              <tbody><tr><td><b>인테리어 가안 확정</b></td><td>대연6동 아파트 단지 앞 1층 상가</td><td class="due">12월 5일 (2일 남음)</td><td class="n"><a class="go">투표하기</a></td></tr></tbody></table>
+            <h2>참여한 사업</h2>
+            <table><thead><tr><th>사업</th><th>상태</th><th class="n">예치</th><th class="n">참여 비율</th><th class="n">받은 금액</th></tr></thead>
+              <tbody><tr><td><b>대연6동 아파트 단지 앞 1층 상가 공동창업</b></td><td><span class="st">운영 중</span></td><td class="n">3,695만원</td><td class="n">33.2%</td><td class="n">1,154만원</td></tr></tbody></table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('solo')) { document.body.classList.add('solo'); document.getElementById(q.get('solo'))?.classList.add('on'); }
+</script>
+</body>
+</html>

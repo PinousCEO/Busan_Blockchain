@@ -1,0 +1,178 @@
+// 2~4단계 API: 회원·지갑 · 모집·예치 · 커뮤니티·의결 · 현장 확인·집행 · 공사·채용·광고 · 운영·정산 · 추가 모집·종료
+import path from 'node:path';
+import crypto from 'node:crypto';
+import multer from 'multer';
+import nacl from 'tweetnacl';
+import bs58 from 'bs58';
+import { config } from '../config.js';
+import { q, kvGet, now } from '../db.js';
+import * as A from '../auth.js';
+import { challenge, verifyWallet, enroll, walletOrigin } from '../wallet-auth.js';
+import * as F from '../lib/funding.js';
+import * as G from '../lib/gov.js';
+import * as W from '../lib/work.js';
+import { pilotNoticesFor, recordPilotDay } from '../lib/pilot.js';
+import { pilotOperations, publishResult, savePeriod } from '../lib/pilot-operations.js';
+import { recordPosClosing } from '../lib/pilot-pos.js';
+import * as O from '../lib/operate.js';
+import * as chain from '../chain/solana.js';
+import { ventureView, getVentureRaw } from '../lib/ventures.js';
+import { getListing, applyFieldData } from '../lib/listings.js';
+import { callTool } from '../mcp/registry.js';
+
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((r) => { if (r !== undefined && !res.headersSent) res.json(r); }).catch(next);
+const upload = multer({ storage: multer.diskStorage({ destination: config.uploadDir, filename: (req, f, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${path.extname(f.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.jpg'}`) }),
+  limits: { fileSize: 12 * 1024 * 1024, files: 8 }, fileFilter: (req, f, cb) => cb(null, /^image\/(jpeg|png|webp)$/.test(f.mimetype)) });
+const E = (status, message) => Object.assign(new Error(message), { status });
+const need = (v, msg = '사업 없음') => { if (!v) throw E(404, msg); return v; };
+
+export default function (app) {
+  // ── 회원 ──
+  app.post('/api/auth/join', wrap((req) => A.join(req.body?.nickname, req.body?.passcode)));
+  // 로그인 창 첫 단계: 이 별명으로 가입한 회원이 있는지(있으면 비밀번호, 없으면 가입으로 이어진다)
+  app.post('/api/auth/check', wrap((req) => {
+    const member = q.get('SELECT passhash IS NULL AS wallet_only FROM members WHERE nickname=?', String(req.body?.nickname || '').trim());
+    return { exists: !!member, walletOnly: !!member?.wallet_only };
+  }));
+  app.post('/api/auth/login', wrap((req) => A.login(req.body?.nickname, req.body?.passcode)));
+  app.post('/api/auth/wallet/challenge', wrap((req) => challenge(req.body || {}, walletOrigin(req), A.memberOf(req))));
+  app.post('/api/auth/wallet/verify', wrap((req) => verifyWallet(req.body || {}, walletOrigin(req), A.memberOf(req))));
+  app.post('/api/auth/wallet/join', wrap((req) => enroll(req.body || {}, walletOrigin(req))));
+  app.get('/api/me', wrap((req) => { const m = A.memberOf(req); if (!m) return { member: null };
+    const ventures = q.all(`SELECT DISTINCT venture_id FROM deposits WHERE member_id=? AND status='confirmed'`, m.id).map((r) => r.venture_id);
+    const roles = q.all('SELECT venture_id, role, title FROM staff WHERE member_id=?', m.id);
+    return { member: A.publicMember(m), wallets: A.walletsOf(m.id), ventures, roles }; }));
+  // 내 페이지: 참여한 사업, 담당 업무, 받은 돈, 투표할 안건
+  app.get('/api/me/overview', wrap((req) => { const m = A.requireMember(req);
+    const participations = q.all('SELECT DISTINCT venture_id FROM deposits WHERE member_id=?', m.id).map((r) => { const v = ventureView(r.venture_id, { light: true }); if (!v) return null; const pos = F.memberPosition(v.id, m.id);
+      return { ventureId: v.id, name: v.name, statusLabel: v.statusLabel, statusColor: v.statusColor, amount: pos.amount, share: pos.share, received: pos.payouts.filter((p) => p.status === 'paid').reduce((s, p) => s + p.amount, 0), openVotes: pos.amount > 0 && !['closed', 'halted'].includes(v.status) ? G.listProposals(v.id, m.id).filter((p) => p.status === 'voting' && !p.myVote).length : 0 }; }).filter(Boolean);
+    const roles = q.all('SELECT venture_id, role, title FROM staff WHERE member_id=?', m.id).map((r) => ({ ventureId: r.venture_id, role: r.role, title: r.title, name: getVentureRaw(r.venture_id)?.name, todo: W.listWork(r.venture_id).filter((w) => w.assigneeRole === r.role && w.status !== 'done').length }));
+    return { member: A.publicMember(m), wallets: A.walletsOf(m.id), participations, roles, pilotNotices: pilotNoticesFor(m.id) }; }));
+  app.post('/api/auth/admin', wrap((req) => A.promoteAdmin(A.requireMember(req), req.body?.code)));
+
+  // ── 지갑 ── 지갑 소유 증명: 지갑으로 서명한 문구를 검증한 뒤 회원에 연결
+  app.post('/api/wallets/link', wrap((req) => { const m = A.requireMember(req); const { address, signature, kind } = req.body || {};
+    const msg = new TextEncoder().encode(`부산 트윈 지갑 연결: ${m.id}`);
+    let ok = false; try { ok = nacl.sign.detached.verify(msg, Buffer.from(signature, 'base64'), bs58.decode(address)); } catch { ok = false; }
+    if (!ok) throw E(400, '지갑 서명을 확인하지 못했습니다');
+    return { wallets: A.linkWallet(m, address, kind || 'test') }; }));
+  app.post('/api/wallets/faucet', wrap(async (req) => { const m = A.requireMember(req); const { address, amount } = req.body || {};
+    if (!q.get('SELECT 1 FROM wallets WHERE address=? AND member_id=?', address, m.id)) throw E(403, '내 지갑이 아닙니다');
+    return chain.faucet(address, Math.min(200_000_000, Math.max(10_000, Math.floor(Number(amount) || 5_000_000)))); }));
+  app.get('/api/wallets/:address/balance', wrap(async (req) => ({ balance: await chain.walletBalance(req.params.address), token: chain.TOKEN })));
+  app.get('/api/chain', wrap(() => chain.chainStatus()));
+
+  // ── 개업 전 시범 판매 ──
+  app.get('/api/ventures/:id/pilot', wrap((req) => {
+    const v = need(getVentureRaw(req.params.id));
+    if (!v.plan?.recommendedId) throw E(409, '시범 판매를 진행할 사업계획이 없습니다.');
+    const { planVersion, alternativeId } = req.query;
+    if (planVersion === undefined && alternativeId === undefined) return pilotOperations(v);
+    if (typeof planVersion !== 'string' || !/^\d+$/.test(planVersion) || typeof alternativeId !== 'string' || !alternativeId)
+      throw E(400, '조회할 계획 버전과 대안을 함께 지정하세요.');
+    return pilotOperations(v, Number(planVersion), alternativeId);
+  }));
+  const writePilot = (write) => wrap((req) => {
+    const v = need(getVentureRaw(req.params.id));
+    const m = A.requireRole(req, v.id, ['field']);
+    write(v, req, m.nickname);
+    return pilotOperations(v);
+  });
+  app.put('/api/ventures/:id/pilot/period', writePilot((v, req, author) => savePeriod(ventureView(v.id), req.body || {}, author)));
+  app.put('/api/ventures/:id/pilot/pos/:day', writePilot((v, req, author) => recordPosClosing(v, req.params.day, req.body || {}, author)));
+  app.post('/api/ventures/:id/pilot/results', writePilot((v, req, author) => publishResult(v, req.body || {}, author)));
+  app.put('/api/ventures/:id/pilot/:day', wrap((req) => {
+    const v = need(getVentureRaw(req.params.id));
+    const m = A.requireRole(req, v.id, ['field']);
+    return recordPilotDay(v, req.params.day, req.body || {}, m.nickname);
+  }));
+  // ── 모집·예치 ── (열람은 공개)
+  app.get('/api/ventures/:id/funding', wrap(async (req) => { const m = A.memberOf(req); const st = need(await F.fundingState(req.params.id));
+    return { ...st, access: A.access(req.params.id, m), mine: m ? F.memberPosition(req.params.id, m.id) : null, halt: F.haltInfo(req.params.id), opening: F.openingInfo(req.params.id), changes: F.planChanges(req.params.id),
+      positions: F.positions(req.params.id).map((p) => ({ nickname: p.nickname, share: p.share, amount: p.amount, me: m?.id === p.memberId })) }; }));
+  app.post('/api/ventures/:id/funding/open', wrap((req) => { A.requireAdmin(req); return { roundId: F.openFunding(req.params.id, req.body || {}) }; }));
+  app.post('/api/ventures/:id/deposits', wrap((req) => F.requestDeposit(A.requireMember(req), req.params.id, req.body?.wallet, req.body?.amount)));
+  app.post('/api/deposits/:id/submit', wrap((req) => F.submitDeposit(A.requireMember(req), req.params.id, req.body || {})));
+  app.get('/api/ventures/:id/chain', wrap((req) => ({ txs: chain.txList(req.params.id), demo: chain.demoReceipts(req.params.id) })));
+  app.get('/api/ventures/:id/spends', wrap((req) => ({ spends: F.listSpends(req.params.id), payouts: F.listPayouts(req.params.id), payees: F.payees(req.params.id).map((p) => ({ name: p.name, role: p.role, wallet: p.wallet, approvedBy: p.approvedBy })), codes: F.CODE_LABEL, budget: F.budgetOf(need(ventureView(req.params.id))) })));
+  app.post('/api/ventures/:id/payees', wrap((req) => { const m = A.requireAdmin(req); const { name, wallet, role } = req.body || {}; if (!name || !wallet) throw E(400, '이름과 지갑 주소가 필요합니다');
+    F.approvePayee(req.params.id, { name, wallet, role: role || 'vendor' }, m.nickname);
+    for (const code of ({ landlord: ['deposit'], media: ['ad'], supplier: ['restock', 'inventory', 'equipment', 'opening'], vendor: ['interior'] })[role] || []) q.run(`UPDATE spends SET payee_name=?, payee_wallet=? WHERE venture_id=? AND payee_wallet IS NULL AND budget_code=? AND status='conditions_pending'`, name, wallet, req.params.id, code);
+    return { payees: F.payees(req.params.id) }; }));
+  app.post('/api/spends/:id/execute', wrap(async (req) => { const s = need(F.getSpend(req.params.id), '지출 없음'); A.requireRole(req, s.ventureId, ['manager']); const r = await F.executeSpend(req.params.id); O.receiveOrder(s.ventureId, s.id); return r; }));
+  app.post('/api/ventures/:id/auto-execute', wrap(async (req) => { A.requireInsider(req, req.params.id); return { executed: await W.autoExecute(req.params.id) }; }));
+  app.post('/api/consents/:changeId', wrap((req) => F.decideConsent(A.requireMember(req), req.params.changeId, req.body?.decision)));
+  app.get('/api/server-wallet/:name', wrap((req) => { A.requireMember(req); return { address: chain.serverWallet(req.params.name.replace(/[^a-z0-9-]/gi, '')) }; }));
+
+  // ── 경영 커뮤니티(참여자 전용) ──
+  app.get('/api/ventures/:id/community', wrap((req) => { const { m } = A.requireInsider(req, req.params.id); G.closeExpired();
+    return { proposals: G.listProposals(req.params.id, m.id), feed: G.feed(req.params.id), notifications: G.notifications(req.params.id), kinds: G.KIND_LABEL, voters: G.eligibleVoters(req.params.id).length }; }));
+  app.post('/api/ventures/:id/posts', wrap((req) => { const { m } = A.requireInsider(req, req.params.id); if (!String(req.body?.body || '').trim()) throw E(400, '내용을 입력하세요');
+    return { id: G.post({ ventureId: req.params.id, proposalId: req.body.proposalId || null, member: m, kind: req.body.proposalId ? 'comment' : 'post', body: req.body.body }) }; }));
+  app.post('/api/proposals/:id/vote', wrap((req) => G.vote(req.params.id, A.requireMember(req), req.body?.optionId, req.body?.wallet || null)));
+  app.post('/api/proposals/:id/close', wrap((req) => { const p = need(G.getProposal(req.params.id), '안건 없음'); A.requireAdmin(req); return G.close(p.id); }));
+
+  // ── 담당자 지정(운영자) ──
+  app.post('/api/ventures/:id/staff', wrap((req) => { const adm = A.requireAdmin(req); const m = q.get('SELECT * FROM members WHERE nickname=?', req.body?.nickname); if (!m) throw E(404, '그 별명의 회원이 없습니다');
+    if (!['field', 'vendor', 'manager', 'recruiter'].includes(req.body?.role)) throw E(400, '역할이 올바르지 않습니다'); A.assignStaff(req.params.id, m.id, req.body.role, req.body.title, adm.nickname); return { staff: A.staffList(req.params.id) }; }));
+  app.get('/api/ventures/:id/staff', wrap((req) => ({ staff: A.staffList(req.params.id).map((s) => ({ role: s.role, title: s.title, nickname: s.nickname })) })));
+
+  // ── 사진 업로드 ──
+  app.post('/api/uploads', (req, res, next) => { A.requireMember(req); next(); }, upload.array('photos', 8),
+    wrap((req) => ({ photos: (req.files || []).map((f) => ({ url: `/media/uploads/${f.filename}`, name: f.originalname, size: f.size, uploadedAt: now() })) })));
+
+  // ── 진행(현장·공사·채용·광고): 열람은 공개, 입력은 담당자 ──
+  app.get('/api/ventures/:id/progress', wrap((req) => { const id = req.params.id; const v = need(ventureView(id)); const m = A.memberOf(req); const acc = A.access(id, m);
+    const canPrivate = acc.admin || acc.roles.includes('recruiter');
+    return { access: acc, fieldCheck: v.plan.fieldCheck || null, siteConfirmed: v.plan.siteConfirmed || null, fieldItems: W.FIELD_ITEMS, work: W.listWork(id), reports: W.listReports(id), construction: kvGet(`construction.${id}`, null), readiness: ['construction', 'operating'].includes(v.status) ? W.readiness(id) : null,
+      hiring: W.listHiring(id), applicants: acc.insider ? W.listApplicants(id, canPrivate) : [], campaigns: W.listCampaigns(id), adStatus: W.AD_STATUS, staff: A.staffList(id).map((s) => ({ role: s.role, title: s.title, nickname: s.nickname })), halt: F.haltInfo(id) }; }));
+  app.post('/api/work/:id/field-check', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); return W.submitFieldCheck(A.requireRole(req, w.ventureId, ['field']), w.id, req.body || {}); }));
+  app.post('/api/ventures/:id/construction/plan', wrap(async (req) => { A.requireInsider(req, req.params.id); return { work: await W.planConstruction(req.params.id) }; }));
+  app.post('/api/ventures/:id/quotes', wrap((req) => ({ id: W.submitQuote(A.requireMember(req), req.params.id, req.body || {}) })));
+  app.post('/api/ventures/:id/vendor-proposal', wrap((req) => { A.requireInsider(req, req.params.id); return W.proposeVendor(req.params.id); }));
+  app.post('/api/work/:id/report', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); const m = A.requireRole(req, w.ventureId, ['vendor', 'manager', 'field']); return { id: W.progressReport(m, A.rolesOf(w.ventureId, m.id)[0]?.role || 'admin', w.id, req.body || {}) }; }));
+  app.post('/api/work/:id/inspection-request', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); return W.requestInspection(A.requireRole(req, w.ventureId, ['vendor']), w.id, req.body?.note); }));
+  app.post('/api/work/:id/inspection', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); return W.recordInspection(A.requireRole(req, w.ventureId, ['field', 'manager']), w.id, req.body || {}); }));
+  app.post('/api/work/:id/done', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); const m = A.requireRole(req, w.ventureId, [w.assigneeRole]); return W.updateWork(w.id, { status: 'done', assignee: m.nickname, result: { ...(w.result || {}), note: req.body?.note || '', doneAt: now() } }); }));
+  // 매물 자료 등록(현장 담당·운영자): 사진·도면·임대 조건 → 트윈 공간 자료
+  app.post('/api/listings/:id/field', wrap((req) => { const l = need(getListing(req.params.id), '매물 없음'); const m = A.requireMember(req);
+    const v = q.all('SELECT id, plan FROM ventures').find((x) => JSON.parse(x.plan || '{}').listingId === l.id);
+    if (m.role !== 'admin' && !(v && A.rolesOf(v.id, m.id).some((r) => r.role === 'field'))) throw E(403, '현장 담당 권한이 필요합니다');
+    return applyFieldData(l.id, req.body || {}, m.nickname); }));
+  app.post('/api/listings/:id/space/:tool', wrap(async (req) => { A.requireMember(req); const tool = { floorplan: 'floorplan_from_image', photos: 'space_from_photos' }[req.params.tool]; if (!tool) throw E(400, '알 수 없는 도구'); return callTool('digital-twin', tool, { listing_id: req.params.id }, {}); }));
+
+  // 채용
+  app.post('/api/ventures/:id/hiring/plan', wrap(async (req) => { A.requireInsider(req, req.params.id); return { hiring: await W.planHiring(req.params.id) }; }));
+  app.post('/api/hiring/:id/wage-opinion', wrap((req) => { const h = need(q.get('SELECT * FROM hiring WHERE id=?', req.params.id), '채용 건 없음'); const m = A.requireParticipant(req, h.venture_id); if (!(req.body?.value > 0)) throw E(400, '급여 의견 금액을 입력하세요'); W.addOpinion(m, h.venture_id, 'wage', h.id, Math.round(req.body.value), req.body.body); return W.wageStats(h.id); }));
+  app.post('/api/hiring/:id/propose-terms', wrap((req) => { const h = need(q.get('SELECT * FROM hiring WHERE id=?', req.params.id), '채용 건 없음'); A.requireInsider(req, h.venture_id); return W.proposeHiringTerms(h.id); }));
+  app.post('/api/hiring/:id/applicants', wrap((req) => { const h = need(q.get('SELECT * FROM hiring WHERE id=?', req.params.id), '채용 건 없음'); return { id: W.addApplicant(A.requireRole(req, h.venture_id, ['recruiter']), h.id, req.body || {}) }; }));
+  app.post('/api/applicants/:id/interview', wrap((req) => { const a = need(q.get('SELECT * FROM applicants WHERE id=?', req.params.id), '지원자 없음'); W.recordInterview(A.requireRole(req, a.venture_id, ['recruiter']), a.id, req.body || {}); return { ok: true }; }));
+  app.post('/api/applicants/:id/opinion', wrap((req) => { const a = need(q.get('SELECT * FROM applicants WHERE id=?', req.params.id), '지원자 없음'); const m = A.requireParticipant(req, a.venture_id); const kind = req.body?.kind === 'question' ? 'question' : 'rating'; if (kind === 'rating' && !(req.body.value >= 1 && req.body.value <= 5)) throw E(400, '평가는 1~5점입니다'); W.addOpinion(m, a.venture_id, kind, a.id, kind === 'rating' ? req.body.value : null, req.body.body || ''); return { ok: true }; }));
+  app.post('/api/hiring/:id/propose-hire', wrap((req) => { const h = need(q.get('SELECT * FROM hiring WHERE id=?', req.params.id), '채용 건 없음'); A.requireInsider(req, h.venture_id); return W.proposeHire(h.id); }));
+  // 광고
+  app.post('/api/ventures/:id/ads/plan', wrap(async (req) => { A.requireInsider(req, req.params.id); return W.planAds(req.params.id, req.body?.phase || '개업'); }));
+  app.post('/api/campaigns/:id/status', wrap((req) => { const c = need(q.get('SELECT venture_id FROM campaigns WHERE id=?', req.params.id), '광고 없음'); return W.setCampaignStatus(A.requireRole(req, c.venture_id, ['manager']), req.params.id, req.body?.status); }));
+  app.post('/api/campaigns/:id/change', wrap((req) => { const c = need(q.get('SELECT venture_id FROM campaigns WHERE id=?', req.params.id), '광고 없음'); return W.changeCampaign(A.requireRole(req, c.venture_id, ['manager']), req.params.id, req.body || {}); }));
+  app.post('/api/campaigns/:id/report', wrap((req) => { const c = need(q.get('SELECT venture_id FROM campaigns WHERE id=?', req.params.id), '광고 없음'); return W.reportCampaign(A.requireRole(req, c.venture_id, ['manager']), req.params.id, req.body || {}); }));
+
+  // ── 운영·정산 ──
+  app.get('/api/ventures/:id/operations', wrap(async (req) => { const id = req.params.id; need(getVentureRaw(id)); const m = A.memberOf(req); const acc = A.access(id, m);
+    const a = await O.accounting(id, m?.id); if (!acc.insider) { delete a.positions; a.mine = null; }
+    return { access: acc, ...a, reports: O.dailyReports(id), opened: kvGet(`opened.${id}`, null), opening: F.openingInfo(id), exit: O.exitInfo(id) }; }));
+  app.post('/api/ventures/:id/open', wrap((req) => { const m = A.requireRole(req, req.params.id, ['manager']); return O.openForBusiness(req.params.id, m.nickname); }));
+  app.get('/api/ventures/:id/opening-preview', wrap((req) => F.openingSettlement(req.params.id)));
+  app.post('/api/ventures/:id/sales', wrap((req) => O.recordSales(A.requireRole(req, req.params.id, ['manager']), req.params.id, req.body || {})));
+  app.post('/api/ventures/:id/revenue/:ledgerId/settle', wrap((req) => O.settleRevenue(A.requireRole(req, req.params.id, ['manager']), req.params.id, req.params.ledgerId)));
+  app.post('/api/ventures/:id/bills', wrap((req) => O.recordBill(A.requireRole(req, req.params.id, ['manager']), req.params.id, req.body || {})));
+  app.post('/api/ventures/:id/issues', wrap((req) => { const m = A.requireRole(req, req.params.id, ['manager', 'field']); return { id: W.addReport({ ventureId: req.params.id, kind: ['issue', 'staff', 'facility'].includes(req.body?.kind) ? req.body.kind : 'issue', author: m.nickname, authorRole: 'manager', body: String(req.body?.body || '').slice(0, 600) }) }; }));
+  app.post('/api/ventures/:id/close-day', wrap((req) => { A.requireRole(req, req.params.id, ['manager']); return O.closeDay(req.params.id, req.body?.date); }));
+  app.post('/api/ventures/:id/distribute', wrap((req) => { A.requireRole(req, req.params.id, ['manager']); return F.distribute(req.params.id); }));
+  app.post('/api/ventures/:id/extra-funding', wrap((req) => { A.requireInsider(req, req.params.id); if (!(req.body?.amount > 0) || !req.body?.purpose) throw E(400, '금액과 목적이 필요합니다'); return O.proposeExtraFunding(req.params.id, { amount: Math.round(req.body.amount), purpose: String(req.body.purpose).slice(0, 200) }); }));
+  app.post('/api/ventures/:id/exit-options', wrap((req) => { A.requireInsider(req, req.params.id); return O.proposeExit(req.params.id); }));
+  app.post('/api/ventures/:id/liquidate', wrap((req) => { A.requireAdmin(req); return O.liquidate(req.params.id, req.body || {}); }));
+
+  app.post('/api/admin/test-venture', wrap(async (req) => { A.requireAdmin(req); const { cloneForTest } = await import('../lib/ventures.js'); return { ventureId: cloneForTest(req.body?.from, req.body?.label) }; }));
+  app.get('/api/admin/code-hint', wrap(() => ({ file: 'data/keys/admin-code.txt' })));
+
+  setInterval(() => { G.closeExpired().catch(() => {}); F.sweepPlanChanges().catch(() => {}); }, 60000).unref();
+}

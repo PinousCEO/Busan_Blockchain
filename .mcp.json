@@ -1,0 +1,52 @@
+{
+  "mcpServers": {
+    "busan-listings": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/busan-listings"
+    },
+    "busan-commerce": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/busan-commerce"
+    },
+    "business-explorer": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/business-explorer"
+    },
+    "venture-budget": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/venture-budget"
+    },
+    "interior-studio": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/interior-studio"
+    },
+    "ir-studio": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/ir-studio"
+    },
+    "narration": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/narration"
+    },
+    "ir-video": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/ir-video"
+    },
+    "digital-twin": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/digital-twin"
+    },
+    "ir-slides": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/ir-slides"
+    },
+    "ir-qa": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/ir-qa"
+    },
+    "plan-review": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/mcp/plan-review"
+    }
+  }
+}

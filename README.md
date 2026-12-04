@@ -1,0 +1,97 @@
+# 부산 트윈 — AI 공동 창업 디지털 트윈
+
+AI가 부산의 실제 자료를 조회해 후보 공간을 찾고, 상권을 분석하고, 사업 대안·예산·인테리어 가안을 만든 뒤 3D 부산 위에서 공개 투자설명회(IR)를 진행한다. 참여자는 지갑으로 서명해 사업별 금고에 테스트 자금을 예치하고 공동으로 의결한다. 서버가 집행 조건을 확인하며 예치·지출·환급 이체는 Solana에 기록된다.
+
+사업을 발굴하고 기획하는 주체는 AI다. 사람이 사업계획서를 올리는 흐름은 없다.
+
+## 실행
+
+```bash
+npm install
+npm run import:registry      # 부산 상가 자료(공공데이터포털 파일) 적재 — data/raw 에 부산 CSV가 있어야 한다
+node scripts/build-districts.mjs
+npm run build                # 화면 빌드(web/dist)
+npm start                    # http://localhost:8787
+```
+
+- Node 24 이상(내장 `node:sqlite` 사용). 자료는 `data/app.db` 에 저장돼 새로고침·서버 재시작 후에도 유지된다.
+- AI: `ANTHROPIC_API_KEY` 가 있으면 API, 없으면 이 PC에 로그인된 Claude Code CLI.
+- 음성: 키가 없으면 Windows 내장 한국어 음성으로 합성(ffmpeg가 있으면 mp3로 변환).
+- Solana: `data/solana/solana-release` 에 Agave v2.2.20 Windows 릴리스를 풀어 두면 서버가 로컬 밸리데이터를 띄운다.
+- 필요한 키와 현재 연결 상태: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)
+- 구현·검증·미확인 구분: [docs/STATUS.md](docs/STATUS.md)
+- 해커톤 제출, 첫 매장 실증, 실제 자금 운영에 필요한 준비물과 담당별 완료 기준은 [프로젝트 전체 준비 목록](docs/handoff/부산트윈_프로젝트_전체_준비목록.pdf)에 정리했다.
+- 공개 사업의 예상 손익과 실제 시범 판매 기록을 읽는 방법, IR 설계에 반영한 연구 6편은 [IR 연구와 개선 보고서](docs/handoff/부산트윈_IR_연구와_개선.pdf)에 정리했다.
+
+운영자 승격 코드는 첫 실행 때 `data/keys/admin-code.txt` 에 만들어진다(로그인 후 `POST /api/auth/admin`).
+
+## 해커톤 시연 · Solana Devnet
+
+화면을 빌드한 뒤 `npm run devnet`을 실행하고 사업의 **참여** 탭을 연다. 서버는 `data/app.devnet.db`에 시연용 모집을 연다. 처음 실행할 때 로컬에 공개 사업계획이 있으면 가져오고, 빈 환경에서는 가상 매장을 만든다. [Devnet 시연 앱](http://localhost:8788)
+
+**로그인 또는 회원 가입 → 지갑으로 로그인**에서 MetaMask, Phantom, Solflare, Backpack, OKX Wallet, Trust Wallet, Bitget Wallet, Coinbase Wallet, Brave Wallet을 선택할 수 있다. 설치하고 사이트 접근을 허용한 Solana 지갑이 먼저 표시된다. 다른 Wallet Standard 지갑도 메시지와 거래 서명을 모두 제공하면 자동으로 나타난다. [지갑 선택 바로 열기](http://localhost:8788/?login=wallet)
+
+처음 쓰는 지갑은 로그인 메시지에 서명한 뒤 별명을 정한다. 이미 별명 계정이 있으면 **이미 가입했어요 · 기존 계정에 연결**을 누른다. 다음에는 같은 지갑으로 서명하면 그 계정의 참여·투표 기록이 열린다. 예치는 금액을 입력한 뒤 별도의 거래 서명을 승인한다. MetaMask로 Devnet 거래를 시연할 때는 PC 확장 프로그램을 사용한다. [MetaMask 플랫폼 지원 범위](https://docs.metamask.com/metamask-connect/supported-platforms/)
+
+참여 탭에 표시된 **수수료 지갑**으로 무료 Devnet SOL을 받는다. 테스트 KRWT는 앱의 **테스트 자산 받기**에서 발행한다. 참여자 지갑이 예치에 서명하고 플랫폼이 수수료를 낸다. [Solana 공식 Faucet](https://faucet.solana.com/)
+
+`npm run verify:solana`는 별도 시연 사업에서 발행, 지갑 서명 예치, 중단 시 전액 환급을 실행한다. 독립 RPC로 거래의 토큰 프로그램, 발행 주소, 서명자, 금고·지갑의 증감액과 메모를 대조한다. 완료하면 원본 사업의 참여 탭에 예치와 환급 Explorer 링크가 생긴다. 테스트 SOL 입금을 기다렸다가 한 번 실행하려면 `npm run verify:solana -- --wait`를 사용한다.
+
+예치·환급·집행은 SPL Token 거래다. 부지 확정 투표와 지출 승인 조건은 서버에 기록하며 사업 금고의 출금 키도 서버가 보관한다.
+
+## 구조
+
+```
+server/
+  index.js            Express 서버, SSE, 정적 파일
+  db.js               SQLite 스키마
+  data/osm.js         OpenStreetMap(Overpass) 조회와 영업시간 해석
+  lib/                매물 · 상권 · 사업 탐색/예산/인테리어 · IR · 나레이션 · 렌더 · PPT · 공간(도면·사진→3D)
+                      자금(funding) · 의결(gov) · 현장/공사/채용/광고(work) · 운영/정산/종료(operate)
+  mcp/                MCP 서버 12개(registry, planning-servers, review-server, ir-servers, stdio)
+  ai/                 provider(Claude API·CLI) · agent(MCP 도구 실행) · planner · irwriter · qa
+  chain/solana.js     사업별 에스크로(SPL Token), 예치·집행·환급·분배, 로컬 밸리데이터 관리
+  routes/             api · ir · ops · tiles
+shared/               화면과 서버가 함께 쓰는 계산·규칙(model, catalog, twin, policy)
+web/src/
+  map/                MapLibre 3D 트윈(style, director: 강조·기둥·경쟁점·영업시간 장면)
+  ir/                 IR 재생 엔진(player), 자막·제어(PlayerBar), 무대(Stage), 슬라이드
+  space/              매장 3D 트윈(도면 → 벽 세우기, 가안별 집기 배치)
+  panels/             지역·레이어, 계정(오른쪽 위 로그인·내 페이지), 사업 패널(개요·분석·공간·IR·질문·참여·커뮤니티·진행·운영)
+scripts/              자료 적재, 검증(verify-flow), 화면 캡처(shot)
+```
+
+## AI 파이프라인
+
+```
+MCP1 매물 → MCP2 상권 → MCP3 사업 탐색 → MCP4 예산(+30%) → MCP5 인테리어 가안
+        → MCP12 사업 논리 검증(반박 → 기획 AI 수정 → 재검증, 통과 못 하면 보류)
+        → MCP6 IR 대본 → 대본 검증 AI → MCP7 나레이션 → MCP10 PPT · MCP8 영상 · MCP9 트윈 장면
+        → MCP11 질의응답
+```
+
+Claude가 각 MCP 서버의 도구를 직접 호출한다. 진행 중인 작업은 화면 위쪽에 표시되고, 기록은 `node scripts/tasks.mjs` 로 본다.
+
+사업 논리 검증(MCP12)은 기획 AI와 다른 역할의 AI가 "근처에 시설이 있다"를 "그 사람들이 고객이다"로 바꿔 쓰지 않았는지 고객 입장에서 반박한다. 통과한 계획만 IR로 넘어가고, 반박 내용은 사업 패널의 분석 탭과 IR에 그대로 나온다.
+같은 숫자를 쓰도록, 금액은 `shared/model.js` 한 곳에서만 계산하고 점포 선택 규칙은 `shared/twin.js` 한 곳에서만 정한다. IR 대본은 브리프에 없는 숫자를 쓰면 저장되지 않는다.
+
+## 검증
+
+```bash
+node scripts/verify-flow.mjs <사업 id> halt   # 모집 → 현장 전제 실패 → 전액 환급
+node scripts/verify-flow.mjs <사업 id> full   # 모집 → 재동의 → 의결 → 공사 → 채용 → 광고 → 개업 정산 → 운영 → 분배 → 추가 모집 → 종료
+node scripts/verify-ui.mjs <사업 id>          # 브라우저에서 가입 → 지갑 → 예치 → 투표를 버튼으로
+```
+
+실제 서버 API, 실제 로컬 체인, 실제 AI 호출로 돌린다. 공개 사업을 건드리지 않도록 사업계획을 복제한 검증용 사업(공개 목록에 나오지 않음)과 검증용 회원을 쓴다. 결과는 `data/verify-flow-result.json`.
+
+지갑 인증과 계정 연결은 빌드 후 `node --test scripts/verify-wallets.mjs scripts/verify-wallet-ui.mjs`로 검증한다. 브라우저 검사는 메모리 회원 장부와 테스트 서명자를 사용한다. 로컬 Solana 원장에 예치하고 투표하는 과정은 `node scripts/verify-ui.mjs <사업 id> --phantom-adapter`로 확인한다.
+
+시범 판매의 접근 권한, 미입력과 결제 0건의 구분, 수정 충돌, 이전 계획 기록 보존은 `node --test scripts/verify-ir-evidence.mjs`로 확인한다. 이 검사는 메모리 데이터베이스에서 실행된다.
+
+## 자료 표기 원칙
+
+- 공실 여부, 임대 가능 여부, 임대 조건, 현장 상태는 따로 기록한다. 확인하지 못한 항목은 `현장 확인 필요`.
+- 확인한 사실과 AI의 가설을 나눠 보여준다. 수익은 가정과 계산식을 함께 보여주고 화면에서 가정을 바꿔 볼 수 있다.
+- 영업시간이 기록된 점포 수와 유동인구는 다른 정보다. 유동인구·매출 자료는 확보하지 못했다고 표시한다.
+- 수행하지 않은 작업을 완료로 표시하지 않는다. 연결이 없는 외부 기능은 원인과 필요한 설정을 보여준다.

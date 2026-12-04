@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>부산 트윈 · 프로젝트 전체 준비 목록</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    :root { color: #222a29; font: 11pt/1.55 "Malgun Gothic", "맑은 고딕", sans-serif; }
+    body { margin: 0; background: #e7eae8; word-break: keep-all; overflow-wrap: break-word; }
+    .sheet { width: 210mm; min-height: 297mm; margin: 8mm auto; padding: 14mm 17mm 10mm; background: #fff; display: flex; flex-direction: column; }
+    header, footer { display: flex; align-items: baseline; justify-content: space-between; gap: 10mm; }
+    header { padding-bottom: 3mm; border-bottom: 1.5pt solid #244a44; color: #244a44; font-weight: 700; }
+    header span:last-child, footer { color: #4e625f; font-size: 8.3pt; font-weight: 400; }
+    footer { margin-top: auto; padding-top: 3mm; border-top: .6pt solid #afc2bb; }
+    main { padding: 7mm 0 5mm; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 29pt; line-height: 1.26; letter-spacing: -.08em; }
+    h2 { font-size: 22pt; line-height: 1.3; letter-spacing: -.065em; }
+    h3 { margin: 5mm 0 1.6mm; font-size: 12.5pt; line-height: 1.4; color: #173e37; letter-spacing: -.045em; }
+    .lede { margin-top: 3mm; font-size: 11.1pt; color: #42524f; }
+    .numbers { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1pt solid #cbd7d2; border-bottom: 1pt solid #cbd7d2; margin: 6mm 0 2mm; padding: 4mm 0; }
+    .numbers div { padding: 0 4mm; border-left: 1px solid #cbd7d2; }
+    .numbers div:first-child { padding-left: 0; border-left: 0; }
+    .numbers strong { display: block; font-size: 20pt; line-height: 1.15; color: #20574b; }
+    .numbers span { display: block; margin-top: 1.4mm; font-size: 9.4pt; }
+    .callout { margin: 4.5mm 0 0; padding: 3.4mm 4.4mm; border-left: 2.3pt solid #23705e; background: #eef5f1; }
+    .callout strong { display: block; margin-bottom: 1mm; color: #174c40; }
+    .note { margin-top: 2.5mm; color: #4c5f59; font-size: 9.7pt; }
+    .facts { margin: 1.5mm 0 0; padding: 0; list-style: none; }
+    .facts li { padding: 2.1mm 0 2.1mm 4mm; position: relative; border-bottom: .5pt solid #dce4df; }
+    .facts li::before { content: ""; position: absolute; left: 0; top: 4.9mm; width: 1.4mm; height: 1.4mm; border-radius: 50%; background: #497067; }
+    table { width: 100%; border-collapse: collapse; margin-top: 2.2mm; font-size: 10.5pt; line-height: 1.52; }
+    th, td { text-align: left; vertical-align: top; padding: 2.3mm 2.2mm; border-bottom: .55pt solid #d1dbd6; }
+    thead th { font-size: 8.8pt; color: #2b5148; background: #edf3ef; border-top: .8pt solid #a6beb3; }
+    tbody th { color: #253d35; font-weight: 700; }
+    .compact th, .compact td { padding-top: 1.9mm; padding-bottom: 1.9mm; }
+    .steps { margin: 2mm 0 0; }
+    .step { display: grid; grid-template-columns: 29mm 1fr; column-gap: 4mm; padding: 3.2mm 0; border-bottom: .55pt solid #d1dbd6; }
+    .step:first-child { border-top: .8pt solid #aac2b7; }
+    .step h4 { margin: 0; color: #244d41; font-size: 10.3pt; }
+    .step p + p { margin-top: 1.2mm; color: #4b6057; font-size: 10pt; }
+    a { color: #155b4b; text-underline-offset: 2px; }
+    .ref { font-size: 8.5pt; }
+    @media print {
+      body { background: white; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .sheet { margin: 0; break-inside: avoid; }
+      .sheet + .sheet { break-before: page; }
+    }
+  </style>
+</head>
+<body>
+  <article class="sheet">
+    <header><span>부산 트윈</span><span>프로젝트 점검 · 2026년 12월 4일</span></header>
+    <main>
+      <h1>프로젝트 전체 준비 목록</h1>
+      <p class="lede">해커톤에서는 참여자의 돈과 표가 어떻게 처리되는지 보여 주고, 첫 매장에서는 AI가 제안한 사업에 돈을 내고 다시 찾는 고객이 있는지 측정한다.</p>
+      <div class="numbers">
+        <div><strong>1건</strong><span>공개 사업계획 · 보류 2건<br>검증용 복제 사업 제외</span></div>
+        <div><strong>0일</strong><span>대연6동 공개 사업에 등록된<br>실제 시범 판매 마감 일수</span></div>
+        <div><strong>28/28</strong><span>이번에 다시 실행해 통과한<br>격리 환경 회귀 검사</span></div>
+      </div>
+      <h3>무엇을 언제 준비할까</h3>
+      <table>
+        <colgroup><col style="width:23%"><col style="width:43%"><col></colgroup>
+        <thead><tr><th>시점</th><th>우선할 일</th><th>완료를 보여 주는 증거</th></tr></thead>
+        <tbody>
+          <tr><th>해커톤 제출 전</th><td>모집 미달 환급과 투표 정족수를 정리하고 심사자가 직접 열 수 있는 시연본을 만든다.</td><td>외부 기기에서 열리는 주소, 정족수 검사, 테스트 예치·환급 영수증, 제품 시연 영상</td></tr>
+          <tr><th>첫 매장 실증 전</th><td>판매를 맡을 점포·사람·기간을 정하고 예약 수령과 POS 마감 방식을 합의한다.</td><td>점포의 사용·판매 동의, 28일 일정, 실제 POS 양식으로 맞춘 하루 마감</td></tr>
+          <tr><th>실증 종료 때</th><td>결제·취소·재구매·원가를 모아 사업 가정을 고친다.</td><td>영업일별 대조 내역, 유지·조정·보류 결정과 참여자에게 전달된 사유</td></tr>
+          <tr><th>실제 자금 모집 전</th><td>참여자의 권리와 손실 부담, 입출금 승인·정산 책임, 회원 보호와 장애 복구를 확정한다.</td><td>검토한 계약·약관, 정산 대조표, 승인 담당자와 복구 시험 기록</td></tr>
+        </tbody>
+      </table>
+      <h3>이미 갖춘 기반</h3>
+      <ul class="facts">
+        <li>부산 상가 157,296곳의 등록 자료, 지도, 후보지 비교, AI 사업 심사와 손익 재계산을 연결했다. 공개 사업 한 곳과 보류 사업 두 곳의 근거가 남아 있다.</li>
+        <li>대연동 공개 IR v6에는 OpenAI 한국어 음성, 3분 45초 영상과 발표 자료 13장이 있다. 지갑 연결, 사업별 금고, 투표, 현장 보고, 시범 판매, 매장 원장도 구현돼 있다.</li>
+      </ul>
+      <p class="note">점검 기준은 현재 체크아웃의 소스, 실행 중인 앱 두 곳과 그 장부, 검증 기록이다. 대회별 제출 요건과 제휴처 내부 계약은 별도로 확인할 항목이다.</p>
+    </main>
+    <footer><span>전체 일정과 현재 위치</span><span>1 / 6</span></footer>
+  </article>
+
+  <article class="sheet">
+    <header><span>해커톤 제출</span><span>개발 · 배포 · 발표</span></header>
+    <main>
+      <h2>심사자가 따라갈 수 있는 시연</h2>
+      <p class="lede">한 사람이 공개 사업을 열고 판단 근거를 읽은 뒤 예치·투표·환급 영수증을 확인할 수 있어야 한다. 거래는 시연 전용 사업에서 진행한다.</p>
+      <div class="steps">
+        <section class="step"><h4>모집 미달</h4><div><p>현재는 기한 뒤 새 예치를 막는다. 목표 미달인 최초 모집을 자동으로 닫고 기예치자에게 돌려주는 흐름은 코드에서 찾지 못했다. 현장 전제 실패로 중단될 때의 환급은 별도로 구현돼 있다.</p><p><b>개발 완료 기준</b> 목표 일부만 모인 상태에서 기한이 지나면 집행이 막히고, 지급 의무가 없는 테스트 예치금이 한 번씩 반환된다. 재시작 뒤에도 잔액·영수증·참여자 알림이 일치한다.</p></div></section>
+        <section class="step"><h4>의결 기준</h4><div><p>기본 안내는 참여 회원 ‘과반’ 출석이고 집계 코드는 출석률 50%부터 정족수를 충족한다. 10명 중 5명이 투표하면 양쪽 판정이 갈린다.</p><p><b>개발 완료 기준</b> 안내에 정한 과반 기준을 적용해 5명·6명 출석, 찬반 동수, 복수 선택지 동률에서 안내·개표·자동 집행이 일치한다.</p></div></section>
+        <section class="step"><h4>외부 시연 환경</h4><div><p>현재 확인한 주소는 로컬이다. 이 체크아웃에는 커밋·원격 저장소가 없다. 공개 가능한 매물·미디어와 초기 상태를 묶고, 새 환경에서 같은 사업이 열리게 한다.</p><p><b>배포 완료 기준</b> 개발 PC를 거치지 않고 외부 브라우저와 실물 휴대폰에서 접속한다. 관람자는 허용된 자료만 보며, AI 재생성·운영 기록·비공개 첨부는 권한에 맞게 제한한다.</p></div></section>
+        <section class="step"><h4>네트워크 증빙</h4><div><p>로컬 체인의 예치·환급 기록은 있다. 확인한 Devnet 수수료 지갑 잔액은 0 SOL이고 이번 시연분 공개 거래 영수증은 0건이다. 설치된 Phantom에서의 직접 승인도 남았다.</p><p><b>시연 완료 기준</b> 테스트 자산으로 예치와 환급을 각각 서명하고 두 거래 링크, 사업 금고와 돌아온 잔액을 다른 기기에서 열어 본다.</p></div></section>
+        <section class="step"><h4>제출물</h4><div><p>대회 공고에서 트랙·마감·저장소 공개 조건·영상 규격을 확인한다. 팀과 역할, 문제·대상 사용자, 기술 구조, 실행 방법, 시연 URL과 제품 시연 영상을 준비한다.</p><p><b>영상 구성 제안</b> AI의 후보 선정 → 회원의 참여 → 의결로 바뀐 상태 → 영수증. 접속이나 지갑 승인이 지연될 때 같은 흐름을 볼 수 있는 녹화본을 둔다.</p></div></section>
+      </div>
+      <p class="note">확인한 구현 경로는 <span class="ref">shared/policy.js · server/lib/gov.js · server/lib/funding.js · server/routes/ops.js</span>다. 대회명·요강·접수 결과는 이 체크아웃에서 확인되지 않았다.</p>
+    </main>
+    <footer><span>제품 규칙과 제출 증빙</span><span>2 / 6</span></footer>
+  </article>
+
+  <article class="sheet">
+    <header><span>첫 매장 실증</span><span>대연6동 예약 반찬 제안</span></header>
+    <main>
+      <h2>돈을 내고 다시 찾는 고객이 있는가</h2>
+      <p class="lede">이 제안의 손익분기는 하루 평균 유료 결제 30.5건이다. 같은 계획에서 하루 40건이면 월 162만 7,600원 흑자, 28건이면 42만 680원 적자다. 두 값 모두 계획상의 계산이다.</p>
+      <div class="callout"><strong>현재 공개 사업의 장부</strong>현장 담당자 0명, 시범 판매 일정 0건, 영업일 마감 0일, POS 대조 0일, 공개 결과 0건이다. 입력·대조·정정·알림 기능은 이미 실행 검증을 마쳤다.</div>
+      <h3>점포와 합의할 일</h3>
+      <table class="compact">
+        <colgroup><col style="width:21%"><col style="width:47%"><col></colgroup>
+        <thead><tr><th>차례</th><th>준비와 실행</th><th>남길 자료</th></tr></thead>
+        <tbody>
+          <tr><th>장소와 책임자</th><td>임대인·중개사 또는 판매 협력 점포를 정한다. 공개 및 촬영 범위, 영업 주체, 조리·포장·수령 장소와 판매 형태에 따른 신고·위생 요건을 점포와 관할 창구에서 확인한다.</td><td>담당자, 사용·판매 동의, 28일 시작일과 휴무일</td></tr>
+          <tr><th>상품과 예약</th><td>메뉴·가격·수량·수령 시간·취소 기준을 정한다. 기존 예약 채널을 쓰거나 직접 받는 경우 고객용 예약·품절·수령 완료를 주문번호로 연결한다.</td><td>개인정보를 가린 예약 1건과 결제·수령·취소 예시</td></tr>
+          <tr><th>하루 마감</th><td>직원 마감표와 POS CSV의 주문별 금액·취소액을 맞춘다. 무료 체험·미결제 예약은 별도 기록하고 늦은 환불은 원래 결제일을 정정한다.</td><td>결제 수, 객단가, 순매출, 재료·폐기·조리 인건비</td></tr>
+          <tr><th>재구매와 경쟁</th><td>동의된 범위에서 가명 고객코드로 다음 주 재구매를 집계한다. 근처 마트·공동구매점의 가격, 소포장, 저녁 수령 가능 여부를 같은 시기에 비교한다.</td><td>재구매 분모·분자와 집계 가능 여부, 날짜가 있는 가격·상품 자료</td></tr>
+          <tr><th>4주 차 결정</th><td>무매출 영업일과 미입력을 구별해 예정 영업일을 모두 마감한다. 사전에 합의한 유지·조정·보류 기준을 적용하고 예상 손익을 다시 계산한다.</td><td>결정 사유, 가정의 전후 값, 참여자 알림·정정 이력</td></tr>
+        </tbody>
+      </table>
+      <p class="note">기존 계획의 중단선은 4주 평균 주문이 하루 약 30건의 절반에 못 미치는 경우다. 손익분기 30.5건과 쓰임이 다르므로 시작 전에 두 기준을 맞춘다. 다른 협력 점포에서 시험한다면 실제 판매 장소·시간대를 함께 남겨 대연동 후보지에 적용할 수 있는 범위를 표시한다.</p>
+    </main>
+    <footer><span>사업 현황 · 시범 판매 및 POS 대조 기능</span><span>3 / 6</span></footer>
+  </article>
+
+  <article class="sheet">
+    <header><span>매물·상권·AI 자료</span><span>취득 권한 · 데이터 품질 · 외부 연결</span></header>
+    <main>
+      <h2>점포 한 곳의 근거부터 채우기</h2>
+      <p class="lede">대연동 매물에 게시된 조건은 1층 39.6㎡, 보증금 500만 원, 월세 40만 원이다. 실제 임대 가능 여부와 계약 조건, 내부 사진·실측도면은 별도 자료가 필요하다.</p>
+      <table>
+        <colgroup><col style="width:22%"><col style="width:34%"><col></colgroup>
+        <thead><tr><th>자료</th><th>현재 확보한 범위</th><th>다음 확보·개발 항목</th></tr></thead>
+        <tbody>
+          <tr><th>매물·가격·사진</th><td>당근 부동산에서 게시 조건과 원문을 읽는다. 현재 시연 범위를 넘어 재게시할 권한은 확인되지 않았다.</td><td>공개 허락을 받은 점포 한 곳과 매물 확인일·원문·표시 주소·사진 권한을 묶는다. 제휴 JSON 수집 코드는 실제 피드의 신규·변경·종료 매물로 시험한다.</td></tr>
+          <tr><th>도면과 3D</th><td>현재 공개 매장의 3D는 면적 기준 가안이다. 그래픽 가속이 어려운 환경에는 저장된 조감도와 평면 표시가 있다.</td><td>출입구·기둥·배수·환기·동선이 표시된 실측도와 허가된 내부 사진으로 가안을 대조한다. 실물 휴대폰에서 시점 이동과 대체 화면을 점검한다.</td></tr>
+          <tr><th>상권과 경쟁</th><td>상가 등록 자료는 2026년 9월 30일, 주민등록 인구는 2026년 11월 기준이다. 동 단위 세대 수와 점포 등록 행을 사용한다.</td><td>자료 갱신일·출처·공간 범위를 보존한다. 동일 주소·상호 중복과 이전·폐점을 처리한다. 유동인구·점포별 매출·상품 구성은 관측 자료나 적법한 제휴가 있을 때 추가한다.</td></tr>
+          <tr><th>공공 임대 후보</th><td>온비드·LH 상가·부산교통공사 유휴시설을 후보 공급원으로 조사했다.</td><td>실제 필요한 공급원 하나를 골라 공고·처분 방식·기한·주소를 앱에 연결하고 종료 물건을 제외한다. 온비드는 공고번호별 물건과 처분 방식을 제공한다. <a href="https://www.data.go.kr/data/15157220/openapi.do">온비드 물건 API</a></td></tr>
+          <tr><th>지역 시세·인허가</th><td>R-ONE, 상업업무용 매매 실거래, 인허가·폐업 자료는 앱과 미연결이다.</td><td>공공데이터포털·R-ONE 인증과 함께 응답 형식·지역 단위·갱신일을 검증한다. 매매가나 지역 공실률은 개별 점포 월세·공실과 구분해 쓴다. <a href="https://www.reb.or.kr/r-one/portal/openapi/openApiDevPage.do">R-ONE 개발 가이드</a></td></tr>
+          <tr><th>AI 추천 품질</th><td>11개 업종 유형에서 대안을 찾고 별도 AI가 검토한다. 원본 사업계획 표본은 3건이다.</td><td>통과·보류 판단을 실제 운영자 판단 및 후속 실적과 대조한다. 업종 확대와 실사풍 이미지 생성은 점포의 실측·판매 자료를 확보한 뒤 효용을 판단한다.</td></tr>
+        </tbody>
+      </table>
+      <p class="note">점포 한 곳은 협력사의 동의와 파일로도 시작할 수 있다. 데이터 API를 확대하는 시점은 같은 절차를 여러 점포에서 반복할 때다.</p>
+    </main>
+    <footer><span>출처별 현재 연결 상태 · docs/INTEGRATIONS.md</span><span>4 / 6</span></footer>
+  </article>
+
+  <article class="sheet">
+    <header><span>실제 운영과 상용화</span><span>회원 · 점포 · 원화 정산 · 복구</span></header>
+    <main>
+      <h2>사람과 돈을 맡기기 전에</h2>
+      <table>
+        <colgroup><col style="width:21%"><col style="width:33%"><col></colgroup>
+        <thead><tr><th>업무</th><th>현재 구현</th><th>운영 전 합의 또는 확인할 일</th></tr></thead>
+        <tbody>
+          <tr><th>회원·권한·민원</th><td>별명·비밀번호, 지갑 소유 서명, 역할별 현장·운영 입력, 약관 동의 화면이 있다.</td><td>1인 1표에 맞는 중복 가입 방지·본인확인 수준, 계정·지갑 분실 복구, 탈퇴와 이의 접수를 설계한다. 약관 버전·동의 시각과 개인정보 보유·삭제 범위를 기록한다.</td></tr>
+          <tr><th>현장·공사</th><td>담당자 배정, 현장 보고·사진, 견적·검수, 조건부 지급 상태를 관리한다.</td><td>임대인·시공사·매니저와 계약 주체를 정한다. 실제 계약서·비교 견적·공정 사진·검수자·지급 증빙을 같은 업무에 연결한다.</td></tr>
+          <tr><th>채용·광고</th><td>채용 게시의 샌드박스 기록, 수동 지원자 등록, 광고안 의결·예산 및 성과 입력이 있다.</td><td>처음에는 담당자가 외부 게시·집행 후 증빙을 남길 수 있다. 반복할 때 채용 매체·광고 계정을 연결하고 집행액·성과 및 연락처 열람 권한을 대조한다.</td></tr>
+          <tr><th>매출·구매·재고</th><td>POS 파일 대조와 개업 후 품목별 판매·재고·원가, 발주안·일일 보고가 있다.</td><td>POS 단말기와 카드·결제사의 실제 정산 파일을 연결한다. 환불·수수료·입금일 차이, 납품·폐기·재고 실사가 원장 및 통장과 맞는지 본다.</td></tr>
+          <tr><th>분배·종료</th><td>테스트 자금으로 초과 자본 반환, 분배 가능 현금, 추가 모집, 종료 정산을 처리한다. 집행 서명은 서버가 담당한다.</td><td>실자금 보관자·집행 승인자·정산 책임자를 정한다. 사업별 입출금, 채무·처분금·잔여금과 실제 수취 증빙을 대조한다. 재시도·중복 지급·미확인 건의 처리 이력을 남긴다.</td></tr>
+          <tr><th>서비스 운영</th><td>개발 PC의 데이터베이스, 생성 파일, AI 및 영상 도구에 의존한다. AI의 긴 작업은 주로 로컬 CLI에서 검증했다.</td><td>배포 서버에서 AI·브라우저·영상 작업의 실패 감지와 재시도를 시험한다. 요청·비용 한도와 오류 알림을 설정하고 비공개 자료에 접근 통제를 적용한다. 장부·첨부·미디어와 키를 분리해 백업하고 새 환경에서 복구한다.</td></tr>
+        </tbody>
+      </table>
+      <div class="callout"><strong>실제 원화 모집과 수익 분배를 열 때</strong>참여자가 취득하는 권리, 손실 부담, 환급 순서와 수수료를 계약에 담아 법률·회계 전문가가 검토할 수 있게 한다. 금융위원회도 관련 상품의 판단에 계약과 권리의 실질을 본다. <a href="https://www.fsc.go.kr/no010101/77728">금융위원회 가이드라인</a></div>
+    </main>
+    <footer><span>시범 판매와 일반 참여자 대상 자금 모집은 별도의 결정</span><span>5 / 6</span></footer>
+  </article>
+
+  <article class="sheet">
+    <header><span>착수 순서</span><span>팀 역할 · 준비물 · 검증 기록</span></header>
+    <main>
+      <h2>누가 무엇을 가져오면 시작할까</h2>
+      <table class="compact">
+        <colgroup><col style="width:21%"><col style="width:46%"><col></colgroup>
+        <thead><tr><th>담당 역할</th><th>먼저 할 일</th><th>완료를 확인할 자료</th></tr></thead>
+        <tbody>
+          <tr><th>팀 대표</th><td>참가 대회 공고와 마감, 팀 구성, 제출 자료 공개 범위를 정한다. 첫 사용자, 비용을 부담할 고객, 제휴처 역할을 한 장에 적는다.</td><td>공고 링크, 역할 명단, 문제·고객·서비스 요금 가설</td></tr>
+          <tr><th>개발·배포</th><td>모집 미달 환급과 정족수를 먼저 보완하고, 재현 가능한 시연 환경과 제한된 공개 주소를 만든다. 대화로 전달된 API 키는 외부 배포 전에 교체해 서버에 보관한다.</td><td>예외 검사 결과, 거래 링크, 깨끗한 환경의 실행 기록, 외부 기기 시연 영상</td></tr>
+          <tr><th>점포·현장 담당</th><td>사용을 허락한 점포 한 곳, 책임자, 판매 시작일·휴무일을 확정한다. 매물의 사진·도면 사용 범위와 POS 제공 가능 항목을 합의한다.</td><td>점포 동의, 사용할 예약 채널, 개인정보를 가린 POS 마감·취소 예시</td></tr>
+          <tr><th>매니저·정산</th><td>담당자 마감과 POS를 대조하고 매입·폐기·인건비를 기록한다. 실제 돈을 모집할 단계에서 결제사·법률·회계 담당을 정한다.</td><td>주간 재구매, 점포 실측 비용을 반영한 예상 월 손익, 취소·입금·분배 대조 내역</td></tr>
+        </tbody>
+      </table>
+      <h3>무엇으로 다음 단계 진행 여부를 정할까</h3>
+      <ul class="facts">
+        <li><b>해커톤</b> 팀 외부 사람이 도움 없이 사업을 열고 예치·의결·환급 영수증의 의미를 설명할 수 있는지 본다. 공고에 명시된 형식에 맞춰 제출한다.</li>
+        <li><b>첫 점포</b> 유료 주문, 취소 후 객단가, 주간 재구매, 실제 비용과 예상 손익의 차이를 본다. 어떤 관측 때문에 추천을 유지하거나 바꿨는지 기록한다.</li>
+        <li><b>반복 운영</b> 점포당 모집·운영 담당자의 시간, AI·지도·영상 및 인프라 비용, 플랫폼 수입, 정산 오류와 복구 소요 시간을 측정해 추가 점포를 받을지 판단한다.</li>
+      </ul>
+      <h3>이번 점검과 기존 검증 기록</h3>
+      <p>이번에는 시범 판매 근거·운영, 운영 화면, IR 표시, Solana 네트워크 구분의 5개 검사 파일을 다시 실행해 총 28건이 통과했다. 이전 로컬 기록에는 사업 전 과정 59/59, 현장 실패 환급 17/17, 브라우저 참여 흐름 8/8이 있다. 실매장 매출, 공개망 거래, 은행 입금은 각각 실물 증빙으로 확인할 항목이다.</p>
+      <p class="note">근거 자료는 <span class="ref">docs/STATUS.md · docs/INTEGRATIONS.md · server/lib/pilot-operations.js · server/lib/funding.js · server/lib/gov.js</span>와 공개 사업 원본 및 Devnet 시연 장부다.</p>
+    </main>
+    <footer><span>부산 트윈 · 프로젝트 전체 준비 목록</span><span>6 / 6</span></footer>
+  </article>
+</body>
+</html>

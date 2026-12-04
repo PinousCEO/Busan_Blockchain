@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>부산 트윈 — 에어비앤비 톤 시안</title>
+<link rel="stylesheet" href="../../../node_modules/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<style>
+:root { --t1:#222222; --t2:#6A6A6A; --t3:#929292; --bd:#DDDDDD; --bg2:#F7F7F7; --brand:#F0441F; --brand2:#D52F12; --ok:#008A05;
+  --sh:0 6px 16px rgba(0,0,0,.12); --sh2:0 8px 28px rgba(0,0,0,.28); --r:16px; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:'Pretendard Variable',Pretendard,sans-serif; color:var(--t1); background:#EBEBEB; -webkit-font-smoothing:antialiased; letter-spacing:-.01em; }
+button { font:inherit; color:inherit; background:none; border:0; }
+.board { padding:40px; display:grid; grid-template-columns:1600px 1600px; gap:56px 48px; zoom:.5; }
+.board figure figcaption { font-size:30px; font-weight:700; margin-bottom:16px; } .board figure figcaption span { color:var(--t2); font-weight:500; font-size:24px; margin-left:12px; }
+.screen { width:1600px; height:900px; position:relative; overflow:hidden; background:#fff; border-radius:12px; }
+body.solo { background:#fff; } body.solo .board { zoom:1; padding:0; display:block; } body.solo figure { display:none; } body.solo figure.on { display:block; } body.solo figcaption { display:none; } body.solo .screen { border-radius:0; }
+
+/* 지도 */
+.map { position:absolute; inset:0; background:url(map.png) center/cover; filter:saturate(.85) brightness(1.04); }
+.map.z { background-image:url(../auth-v2/twin.png); background-position:center 40%; }
+.dim { position:absolute; inset:0; background:rgba(0,0,0,.38); }
+
+/* 상단: 지도 위에 떠 있는 요소만 */
+.logo { position:absolute; left:28px; top:24px; height:48px; padding:0 18px 0 12px; background:#fff; border-radius:24px; box-shadow:var(--sh); display:flex; align-items:center; gap:9px; font-size:18px; font-weight:800; letter-spacing:-.04em; color:var(--t1); }
+.logo svg { display:block; }
+.search { position:absolute; left:50%; top:24px; transform:translateX(-50%); height:56px; width:560px; background:#fff; border-radius:28px; box-shadow:var(--sh); display:flex; align-items:center; padding:0 8px 0 28px; }
+.search div { flex:1; } .search b { display:block; font-size:12px; font-weight:700; } .search span { font-size:14px; color:var(--t2); }
+.search .sep { width:1px; height:28px; background:var(--bd); flex:none; margin:0 22px; }
+.search .go { width:42px; height:42px; border-radius:50%; background:var(--brand); display:grid; place-items:center; flex:none; }
+.right { position:absolute; right:28px; top:24px; display:flex; align-items:center; gap:8px; }
+.right .txt { height:48px; padding:0 18px; border-radius:24px; background:#fff; box-shadow:var(--sh); display:flex; align-items:center; font-size:15px; font-weight:600; }
+.acct { height:48px; padding:0 6px 0 14px; border-radius:24px; background:#fff; box-shadow:var(--sh); display:flex; align-items:center; gap:12px; position:relative; }
+.acct.open { box-shadow:0 2px 4px rgba(0,0,0,.18), var(--sh); }
+.ava { width:34px; height:34px; border-radius:50%; background:#717171; display:grid; place-items:center; color:#fff; }
+.ava.me { background:var(--t1); font-size:14px; font-weight:700; }
+.dot { position:absolute; right:3px; top:3px; width:16px; height:16px; border-radius:50%; background:var(--brand); color:#fff; font-size:10px; font-weight:800; display:grid; place-items:center; border:2px solid #fff; }
+
+/* 계정 메뉴 */
+.menu { position:absolute; right:28px; top:84px; width:256px; background:#fff; border-radius:var(--r); box-shadow:0 2px 16px rgba(0,0,0,.14); padding:8px 0; z-index:3; }
+.menu a { display:flex; align-items:center; gap:12px; padding:11px 18px; font-size:15px; } .menu a.b { font-weight:600; }
+.menu a em { margin-left:auto; font-style:normal; font-size:13px; font-weight:700; color:var(--brand); }
+.menu a small { display:block; font-size:12.5px; color:var(--t2); margin-top:2px; }
+.menu hr { border:0; border-top:1px solid #EBEBEB; margin:8px 0; }
+
+/* 왼쪽 목록 카드 */
+.panel { position:absolute; left:28px; top:96px; bottom:28px; width:360px; background:#fff; border-radius:24px; box-shadow:var(--sh); padding:24px 20px; overflow:hidden; }
+.panel h3 { font-size:22px; font-weight:700; letter-spacing:-.03em; } .panel .m { font-size:13.5px; color:var(--t2); margin:4px 0 18px; }
+.chips { display:flex; gap:8px; margin-bottom:14px; } .chip { height:34px; padding:0 14px; border-radius:17px; border:1px solid var(--bd); font-size:13.5px; font-weight:500; display:flex; align-items:center; } .chip.on { border-color:var(--t1); background:var(--t1); color:#fff; }
+.row { display:grid; grid-template-columns:80px 1fr 56px; gap:12px; align-items:center; padding:12px 4px; border-bottom:1px solid #F0F0F0; font-size:15px; font-weight:600; }
+.row i { height:6px; border-radius:3px; background:#EBEBEB; position:relative; overflow:hidden; } .row i::after { content:''; position:absolute; left:0; top:0; bottom:0; width:var(--w); background:var(--t1); border-radius:3px; }
+.row span { font-size:13px; color:var(--t2); font-weight:400; text-align:right; }
+.row em { grid-column:1 / -1; font-style:normal; font-size:12.5px; color:var(--t2); font-weight:500; margin-top:-4px; } .row em b { color:var(--brand); font-weight:700; }
+.vcard { display:flex; gap:12px; padding:12px; border-radius:16px; margin-bottom:10px; } .vcard.on { background:var(--bg2); }
+.vcard .th { width:76px; height:76px; border-radius:12px; background:url(../auth-v2/twin.png) center/cover; flex:none; } .vcard b { display:block; font-size:15px; font-weight:600; line-height:1.35; } .vcard span { display:block; font-size:13px; color:var(--t2); margin-top:3px; } .vcard strong { display:block; font-size:14px; font-weight:700; margin-top:5px; }
+
+/* 지도 위 사업 표시(가격 말풍선처럼) */
+.pin { position:absolute; height:32px; padding:0 12px; border-radius:16px; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.22); font-size:14px; font-weight:700; display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.pin.sel { background:var(--t1); color:#fff; transform:scale(1.08); } .pin.hold { color:var(--t3); }
+.pin i { width:7px; height:7px; border-radius:50%; background:var(--ok); } .pin.hold i { background:var(--t3); }
+.cand { position:absolute; width:14px; height:14px; border-radius:50%; background:#fff; border:3px solid var(--t1); box-shadow:0 1px 3px rgba(0,0,0,.3); }
+
+/* 로그인 창 */
+.modal { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:568px; background:#fff; border-radius:32px; box-shadow:var(--sh2); padding:28px 32px 32px; z-index:4; }
+.modal .x { position:absolute; right:22px; top:22px; width:36px; height:36px; border-radius:50%; display:grid; place-items:center; }
+.modal .mk { display:flex; justify-content:center; margin:22px 0 14px; }
+.modal h2 { text-align:center; font-size:26px; font-weight:700; letter-spacing:-.03em; margin-bottom:28px; } .modal h2 + p { text-align:center; color:var(--t2); font-size:15px; margin:-18px 0 26px; }
+.in { height:60px; border:1px solid #B0B0B0; border-radius:12px; padding:0 16px; display:flex; flex-direction:column; justify-content:center; font-size:16px; color:var(--t2); }
+.in small { font-size:12px; color:var(--t2); } .in b { font-weight:500; color:var(--t1); font-size:16px; } .in.f { border:2px solid var(--t1); }
+.group { border:1px solid #B0B0B0; border-radius:12px; overflow:hidden; } .group .in { border:0; border-radius:0; } .group .in + .in { border-top:1px solid #B0B0B0; }
+.help { font-size:12.5px; color:var(--t2); margin-top:8px; line-height:1.5; }
+.cta { width:100%; height:52px; border-radius:10px; background:linear-gradient(90deg,#F0441F 0%,#E0301A 50%,#C7260F 100%); color:#fff; font-size:16.5px; font-weight:700; margin-top:16px; display:grid; place-items:center; }
+.or { display:flex; align-items:center; gap:16px; font-size:13px; color:var(--t2); margin:22px 0 18px; } .or::before, .or::after { content:''; flex:1; height:1px; background:var(--bd); }
+.ghost { width:100%; height:52px; border-radius:10px; border:1px solid var(--t1); font-size:15.5px; font-weight:600; display:grid; place-items:center; }
+.fine { font-size:13px; color:var(--t2); line-height:1.6; text-align:center; margin-top:18px; } .fine u { color:var(--t1); text-underline-offset:2px; font-weight:600; }
+.mhead { display:flex; align-items:center; justify-content:center; height:40px; border-bottom:1px solid #EBEBEB; margin:-8px -32px 26px; padding-bottom:16px; font-size:16px; font-weight:700; position:relative; } .mhead .back { position:absolute; left:22px; top:-6px; width:36px; height:36px; display:grid; place-items:center; }
+.check { display:flex; gap:12px; align-items:flex-start; font-size:14.5px; line-height:1.5; margin-top:18px; } .check i { width:22px; height:22px; border-radius:6px; background:var(--t1); flex:none; display:grid; place-items:center; } .check i.off { background:#fff; border:1px solid #B0B0B0; }
+
+/* 사업 패널 */
+.vp { position:absolute; right:28px; top:96px; bottom:28px; width:440px; background:#fff; border-radius:24px; box-shadow:var(--sh); overflow:hidden; display:flex; flex-direction:column; }
+.vp .hero { height:200px; background:url(../auth-v2/twin.png) center 45%/cover; position:relative; } .vp .hero .tag { position:absolute; left:16px; top:16px; height:28px; padding:0 12px; border-radius:14px; background:#fff; font-size:13px; font-weight:700; display:flex; align-items:center; gap:6px; box-shadow:0 1px 3px rgba(0,0,0,.15); } .vp .hero .tag i { width:7px; height:7px; border-radius:50%; background:var(--ok); }
+.vp .hero .xx { position:absolute; right:14px; top:14px; width:34px; height:34px; border-radius:50%; background:#fff; display:grid; place-items:center; box-shadow:0 1px 3px rgba(0,0,0,.15); }
+.vp .b { padding:20px 24px 0; } .vp h1 { font-size:22px; font-weight:700; letter-spacing:-.03em; line-height:1.3; } .vp .loc { font-size:14px; color:var(--t2); margin-top:4px; }
+.vp .tabs { display:flex; gap:24px; border-bottom:1px solid #EBEBEB; margin:18px -24px 0; padding:0 24px; } .vp .tabs div { padding:12px 0; font-size:14.5px; font-weight:600; color:var(--t2); } .vp .tabs div.on { color:var(--t1); box-shadow:inset 0 -2px 0 var(--t1); }
+.vp .price { margin-top:20px; padding:20px; border:1px solid var(--bd); border-radius:16px; box-shadow:0 6px 16px rgba(0,0,0,.06); }
+.vp .price .t { display:flex; align-items:baseline; gap:6px; } .vp .price .t b { font-size:24px; font-weight:700; letter-spacing:-.03em; } .vp .price .t span { font-size:14.5px; color:var(--t2); }
+.vp .lines { margin:14px 0 0; } .vp .lines div { display:flex; justify-content:space-between; font-size:15px; padding:6px 0; color:var(--t2); } .vp .lines div b { color:var(--t1); font-weight:500; } .vp .lines div.sum { border-top:1px solid #EBEBEB; margin-top:6px; padding-top:12px; color:var(--t1); font-weight:700; } .vp .lines div.sum b { font-weight:700; }
+.vp .price .cta { margin-top:16px; } .vp .ok { display:flex; gap:12px; align-items:flex-start; margin-top:18px; font-size:14.5px; line-height:1.5; } .vp .ok svg { flex:none; margin-top:1px; } .vp .ok b { display:block; font-weight:600; } .vp .ok span { color:var(--t2); font-size:13.5px; }
+
+/* 내 페이지 */
+.pc h2.sec { font-size:22px; font-weight:700; letter-spacing:-.03em; margin:44px 0 16px; }
+.trip { display:flex; gap:20px; align-items:center; padding:16px; border-radius:16px; border:1px solid #EBEBEB; }
+.trip .th { width:120px; height:96px; border-radius:12px; background:url(../auth-v2/twin.png) center 45%/cover; flex:none; }
+.trip b { display:block; font-size:17px; font-weight:600; margin-top:6px; } .trip p { font-size:14px; color:var(--t2); margin-top:4px; }
+.trip .st { font-size:13px; font-weight:600; display:inline-flex; align-items:center; gap:6px; } .trip .st i { width:7px; height:7px; border-radius:50%; background:var(--ok); }
+.trip .nums { margin-left:auto; display:flex; gap:36px; padding-right:12px; } .trip .nums span { display:block; font-size:13px; color:var(--t2); } .trip .nums b { font-size:17px; font-weight:700; margin-top:2px; }
+.page { position:absolute; inset:0; background:#fff; }
+.ph { height:80px; border-bottom:1px solid #EBEBEB; display:flex; align-items:center; padding:0 80px; }
+.ph .lg { display:flex; align-items:center; gap:9px; font-size:19px; font-weight:800; letter-spacing:-.04em; } .ph .sp { flex:1; } .ph .acct { box-shadow:none; border:1px solid var(--bd); }
+.pc { width:1120px; margin:0 auto; padding-top:36px; }
+.pc h1 { font-size:32px; font-weight:700; letter-spacing:-.03em; } .pc .sub { font-size:17px; margin-top:8px; } .pc .sub span { color:var(--t2); } .pc .sub u { font-weight:600; text-underline-offset:3px; }
+.cards { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:20px; }
+.card { border-radius:14px; box-shadow:0 6px 20px rgba(0,0,0,.12); padding:20px 22px 18px; min-height:150px; display:flex; flex-direction:column; }
+.card svg { display:block; } .card b { font-size:16.5px; font-weight:700; margin-top:auto; } .card p { font-size:14px; color:var(--t2); line-height:1.5; margin-top:6px; } .card p.n { color:var(--t1); } .card p.n.r { color:var(--brand); } .card .n { font-size:28px; font-weight:700; letter-spacing:-.03em; margin-top:14px; } .card .n.r { color:var(--brand); }
+.todo { margin-top:28px; display:flex; align-items:center; gap:20px; padding:20px 24px; border-radius:14px; border:1px solid var(--bd); }
+.todo .ic { width:48px; height:48px; border-radius:12px; background:#FFF1EC; display:grid; place-items:center; flex:none; } .todo b { display:block; font-size:16.5px; font-weight:600; } .todo span { font-size:14px; color:var(--t2); } .todo .btn { margin-left:auto; height:44px; padding:0 20px; border-radius:10px; background:var(--t1); color:#fff; font-size:15px; font-weight:600; display:grid; place-items:center; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <symbol id="lg" viewBox="0 0 32 32"><path d="M5 25 16 6l11 19" fill="none" stroke="#F0441F" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="16" cy="21" r="3" fill="#F0441F"/></symbol>
+  <symbol id="user" viewBox="0 0 32 32"><circle cx="16" cy="12" r="6" fill="#fff"/><path d="M5 28c2-6 6-9 11-9s9 3 11 9" fill="#fff"/></symbol>
+  <symbol id="ham" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="#222" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="srch" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="#fff" stroke-width="2.6"/><path d="M15 15l5 5" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="#222" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#222" stroke-width="1.6"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" fill="none" stroke="#222" stroke-width="1.6"/></symbol>
+  <symbol id="q" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#222" stroke-width="1.6"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5v.5" fill="none" stroke="#222" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1" fill="#222"/></symbol>
+  <symbol id="vote" viewBox="0 0 32 32"><rect x="5" y="13" width="22" height="14" rx="3" fill="none" stroke="#222" stroke-width="2"/><path d="M11 13V6h10v7M13 9.5l2 2 4-4" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="biz" viewBox="0 0 32 32"><path d="M5 13h22v14H5zM4 13l3-7h18l3 7" fill="none" stroke="#222" stroke-width="2" stroke-linejoin="round"/><path d="M13 27v-7h6v7" fill="none" stroke="#222" stroke-width="2"/></symbol>
+  <symbol id="wal" viewBox="0 0 32 32"><rect x="4" y="8" width="24" height="18" rx="3" fill="none" stroke="#222" stroke-width="2"/><path d="M20 15h8v6h-8a3 3 0 0 1 0-6z" fill="none" stroke="#222" stroke-width="2"/></symbol>
+  <symbol id="okc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#008A05"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</defs></svg>
+
+<div class="board">
+
+<!-- 1 지도: 로그인 전 -->
+<figure id="s1"><figcaption>1. 지도 첫 화면<span>로그인 전 · 오른쪽 위에 둥근 계정 버튼</span></figcaption>
+<div class="screen">
+  <div class="map"></div>
+  <div class="logo"><svg width="28" height="28"><use href="#lg"/></svg>부산 트윈</div>
+  <div class="search"><div><b>지역</b><span>부산 전체</span></div><span class="sep"></span><div><b>업종</b><span>모든 업종</span></div><span class="go"><svg width="20" height="20"><use href="#srch"/></svg></span></div>
+  <div class="right"><span class="txt">이용 안내</span><span class="acct"><svg width="18" height="18"><use href="#ham"/></svg><span class="ava"><svg width="22" height="22"><use href="#user"/></svg></span></span></div>
+  <div class="panel"><h3>부산 16개 구·군</h3><p class="m">등록 업소 157,296곳 · 2026년 9월 기준</p>
+    <div class="chips"><span class="chip on">구·군</span><span class="chip">공개 사업 1</span><span class="chip">후보 공간 61</span></div>
+    <div class="row">부산진구<i style="--w:100%"></i><span>20,668</span></div>
+    <div class="row">해운대구<i style="--w:84%"></i><span>17,477</span></div>
+    <div class="row">동래구<i style="--w:57%"></i><span>11,804</span></div>
+    <div class="row">사하구<i style="--w:52%"></i><span>10,710</span></div>
+    <div class="row">수영구<i style="--w:49%"></i><span>10,205</span><em>후보 공간 33곳</em></div>
+    <div class="row">남구<i style="--w:45%"></i><span>9,326</span><em><b>공개 사업 1</b> · 후보 공간 28곳</em></div>
+    <div class="row">연제구<i style="--w:42%"></i><span>8,702</span></div>
+  </div>
+  <div class="pin sel" style="left:812px;top:452px"><i></i>8,926만원</div>
+  <div class="pin hold" style="left:930px;top:410px"><i></i>보류</div>
+  <div class="pin hold" style="left:760px;top:506px"><i></i>보류</div>
+</div></figure>
+
+<!-- 2 계정 메뉴(로그인 전) -->
+<figure id="s2"><figcaption>2. 계정 버튼을 눌렀을 때<span>글자만 있는 짧은 메뉴</span></figcaption>
+<div class="screen">
+  <div class="map"></div>
+  <div class="logo"><svg width="28" height="28"><use href="#lg"/></svg>부산 트윈</div>
+  <div class="search"><div><b>지역</b><span>부산 전체</span></div><span class="sep"></span><div><b>업종</b><span>모든 업종</span></div><span class="go"><svg width="20" height="20"><use href="#srch"/></svg></span></div>
+  <div class="right"><span class="txt">이용 안내</span><span class="acct open"><svg width="18" height="18"><use href="#ham"/></svg><span class="ava"><svg width="22" height="22"><use href="#user"/></svg></span></span></div>
+  <div class="menu"><a class="b">로그인 또는 회원 가입</a><hr><a><svg width="18" height="18"><use href="#q"/></svg>이용 안내</a><a><svg width="18" height="18"><use href="#globe"/></svg>공개 사업 둘러보기</a><hr><a>예치·투표·정산은 어떻게 하나요?</a></div>
+  <div class="panel"><h3>부산 16개 구·군</h3><p class="m">등록 업소 157,296곳 · 2026년 9월 기준</p>
+    <div class="chips"><span class="chip on">구·군</span><span class="chip">공개 사업 1</span><span class="chip">후보 공간 61</span></div>
+    <div class="row">부산진구<i style="--w:100%"></i><span>20,668</span></div><div class="row">해운대구<i style="--w:84%"></i><span>17,477</span></div><div class="row">동래구<i style="--w:57%"></i><span>11,804</span></div><div class="row">사하구<i style="--w:52%"></i><span>10,710</span></div><div class="row">수영구<i style="--w:49%"></i><span>10,205</span></div></div>
+  <div class="pin sel" style="left:812px;top:452px"><i></i>8,926만원</div><div class="pin hold" style="left:930px;top:410px"><i></i>보류</div>
+</div></figure>
+
+<!-- 3 로그인 창 -->
+<figure id="s3"><figcaption>3. 로그인 또는 회원 가입<span>한 창에서 시작 · 별명만 먼저</span></figcaption>
+<div class="screen">
+  <div class="map"></div>
+  <div class="logo"><svg width="28" height="28"><use href="#lg"/></svg>부산 트윈</div>
+  <div class="right"><span class="txt">이용 안내</span><span class="acct"><svg width="18" height="18"><use href="#ham"/></svg><span class="ava"><svg width="22" height="22"><use href="#user"/></svg></span></span></div>
+  <div class="dim"></div>
+  <div class="modal"><span class="x"><svg width="18" height="18"><use href="#x"/></svg></span>
+    <div class="mk"><svg width="44" height="44"><use href="#lg"/></svg></div>
+    <h2>로그인 또는 회원 가입</h2>
+    <div class="in f"><small>별명</small><b>부산사람</b></div>
+    <p class="help">처음 쓰는 별명이면 다음 화면에서 바로 가입합니다.</p>
+    <span class="cta">계속</span>
+    <div class="or">또는</div>
+    <span class="ghost">로그인 없이 공개 IR 둘러보기</span>
+  </div>
+</div></figure>
+
+<!-- 4 가입 마무리 -->
+<figure id="s4"><figcaption>4. 처음 쓰는 별명이면 — 가입 마무리<span>같은 창 안에서 이어짐</span></figcaption>
+<div class="screen">
+  <div class="map"></div>
+  <div class="logo"><svg width="28" height="28"><use href="#lg"/></svg>부산 트윈</div>
+  <div class="right"><span class="txt">이용 안내</span><span class="acct"><svg width="18" height="18"><use href="#ham"/></svg><span class="ava"><svg width="22" height="22"><use href="#user"/></svg></span></span></div>
+  <div class="dim"></div>
+  <div class="modal" style="padding-top:24px">
+    <div class="mhead"><span class="back"><svg width="18" height="18"><use href="#back"/></svg></span>회원 가입 마무리</div>
+    <div class="group"><div class="in"><small>별명</small><b>부산사람</b></div><div class="in"><small>비밀번호</small><b>••••••••</b></div><div class="in">비밀번호 확인</div></div>
+    <p class="help">별명은 투표와 질문 기록에 공개됩니다. 비밀번호는 4자 이상입니다.</p>
+    <div class="check"><i><svg width="14" height="14" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></i><span>한 사람이 계정 하나만 씁니다. 경영 의결은 예치 금액과 관계없이 회원 한 명당 한 표입니다.</span></div>
+    <div class="check"><i class="off"></i><span><u>이용약관</u>과 <u>개인정보 처리방침</u>에 동의합니다.</span></div>
+    <span class="cta">동의하고 가입하기</span>
+    <p class="fine">지갑은 예치할 때 연결합니다.</p>
+  </div>
+</div></figure>
+
+<!-- 5 로그인 후 메뉴 -->
+<figure id="s5"><figcaption>5. 로그인한 뒤<span>내 이름 첫 글자 · 투표할 안건이 있으면 빨간 점</span></figcaption>
+<div class="screen">
+  <div class="map"></div>
+  <div class="logo"><svg width="28" height="28"><use href="#lg"/></svg>부산 트윈</div>
+  <div class="search"><div><b>지역</b><span>부산 전체</span></div><span class="sep"></span><div><b>업종</b><span>모든 업종</span></div><span class="go"><svg width="20" height="20"><use href="#srch"/></svg></span></div>
+  <div class="right"><span class="txt">이용 안내</span><span class="acct open"><svg width="18" height="18"><use href="#ham"/></svg><span class="ava me">부</span><span class="dot">1</span></span></div>
+  <div class="menu"><a class="b">투표할 안건<em>1</em></a><a class="b">참여한 사업</a><a class="b">지갑<em style="color:var(--t2);font-weight:500">1,200만 KRWT</em></a><hr><a>내 페이지</a><a>이용 안내</a><hr><a>로그아웃</a></div>
+  <div class="panel"><h3>부산 16개 구·군</h3><p class="m">등록 업소 157,296곳 · 2026년 9월 기준</p>
+    <div class="chips"><span class="chip on">구·군</span><span class="chip">공개 사업 1</span><span class="chip">후보 공간 61</span></div>
+    <div class="row">부산진구<i style="--w:100%"></i><span>20,668</span></div><div class="row">해운대구<i style="--w:84%"></i><span>17,477</span></div><div class="row">동래구<i style="--w:57%"></i><span>11,804</span></div><div class="row">사하구<i style="--w:52%"></i><span>10,710</span></div><div class="row">수영구<i style="--w:49%"></i><span>10,205</span></div></div>
+  <div class="pin sel" style="left:812px;top:452px"><i></i>8,926만원</div><div class="pin hold" style="left:930px;top:410px"><i></i>보류</div>
+</div></figure>
+
+<!-- 6 내 페이지 -->
+<figure id="s6"><figcaption>6. 내 페이지<span>별도 페이지 · 카드 세 장과 지금 할 일</span></figcaption>
+<div class="screen"><div class="page">
+  <div class="ph"><span class="lg"><svg width="30" height="30"><use href="#lg"/></svg>부산 트윈</span><span class="sp"></span><span class="acct"><svg width="18" height="18"><use href="#ham"/></svg><span class="ava me">부</span><span class="dot">1</span></span></div>
+  <div class="pc">
+    <h1>내 페이지</h1><p class="sub"><b>부산사람</b><span> · 회원 · 2026년 12월 가입 · </span><u>지도로 돌아가기</u></p>
+    <div class="todo"><span class="ic"><svg width="26" height="26" viewBox="0 0 32 32"><use href="#vote"/></svg></span><div><b>인테리어 가안 확정 투표가 12월 5일에 마감됩니다</b><span>대연6동 아파트 단지 앞 1층 상가 공동창업 · 찬성 2 · 반대 0</span></div><span class="btn">투표하기</span></div>
+    <div class="cards">
+      <div class="card"><svg width="32" height="32"><use href="#vote"/></svg><p class="n r">1건</p><b>투표할 안건</b><p>마감이 가까운 순서로 보여 드립니다.</p></div>
+      <div class="card"><svg width="32" height="32"><use href="#biz"/></svg><p class="n">3,695만원</p><b>참여한 사업 1곳</b><p>지금까지 받은 금액 1,154만원</p></div>
+      <div class="card"><svg width="32" height="32"><use href="#wal"/></svg><p class="n">1,200만 KRWT</p><b>지갑</b><p>테스트 지갑 Ha7B…3V9S · 실제 가치 없음</p></div>
+    </div>
+    <h2 class="sec">참여한 사업</h2>
+    <div class="trip"><span class="th"></span><div><span class="st"><i></i>운영 중</span><b>대연6동 아파트 단지 앞 1층 상가 공동창업</b><p>반찬 가게 · 부산 남구 대연동 · 2026년 12월 참여</p></div><div class="nums"><div><span>예치</span><b>3,695만원</b></div><div><span>참여 비율</span><b>33.2%</b></div><div><span>받은 금액</span><b>1,154만원</b></div></div></div>
+  </div>
+</div></div></figure>
+
+<!-- 7 사업을 골랐을 때 -->
+<figure id="s7"><figcaption>7. (같은 톤) 사업을 골랐을 때<span>숙소 상세처럼 — 사진, 제목, 금액 카드</span></figcaption>
+<div class="screen">
+  <div class="map z"></div>
+  <div class="logo"><svg width="28" height="28"><use href="#lg"/></svg>부산 트윈</div>
+  <div class="right"><span class="txt">이용 안내</span><span class="acct"><svg width="18" height="18"><use href="#ham"/></svg><span class="ava me">부</span><span class="dot">1</span></span></div>
+  <div class="panel"><h3>남구</h3><p class="m">공개 사업 1 · 후보 공간 28</p>
+    <div class="vcard on"><span class="th"></span><div><b>대연6동 아파트 단지 앞 1층 상가</b><span>반찬 가게 · 39.6㎡ · 월세 40만원</span><strong>모집 목표 8,926만원</strong></div></div>
+    <div class="vcard"><span class="th" style="filter:grayscale(1)"></span><div><b>대연3동 옛 한국마트 자리</b><span>검증 미통과로 보류</span></div></div>
+  </div>
+  <div class="pin sel" style="left:620px;top:392px"><i></i>8,926만원</div>
+  <div class="vp">
+    <div class="hero"><span class="tag"><i></i>IR 공개 · 검증 통과</span><span class="xx"><svg width="16" height="16"><use href="#x"/></svg></span></div>
+    <div class="b">
+      <h1>대연6동 아파트 단지 앞 1층 상가 공동창업</h1><p class="loc">부산 남구 대연동 · 1층 39.6㎡ · 보증금 500만원 / 월 40만원</p>
+      <div class="tabs"><div class="on">개요</div><div>분석</div><div>공간</div><div>IR·질문</div><div>참여</div></div>
+      <div class="price">
+        <div class="t"><b>8,926만원</b><span>모집 목표</span></div>
+        <div class="lines"><div>설립비<b>4,876만원</b></div><div>초기 운영자금<b>1,990만원</b></div><div>예비비 30%<b>2,060만원</b></div></div>
+        <span class="cta">AI 설명 듣기 · 7분</span>
+      </div>
+      <div class="ok"><svg width="22" height="22"><use href="#okc"/></svg><div><b>사업 논리 검증 통과</b><span>단지 가족 세대의 퇴근길 반찬 수요. 가장 강한 반론은 근처 슈퍼마켓 반찬 코너입니다.</span></div></div>
+    </div>
+  </div>
+</div></figure>
+
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('solo')) { document.body.classList.add('solo'); document.getElementById(q.get('solo'))?.classList.add('on'); }
+</script>
+</body>
+</html>

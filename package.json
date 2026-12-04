@@ -1,0 +1,44 @@
+{
+  "name": "busan-ai-cofounder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node server/index.js",
+    "devnet": "node --env-file-if-exists=.env scripts/devnet.mjs",
+    "verify:solana": "node --env-file-if-exists=.env scripts/verify-solana.mjs",
+    "build": "vite build",
+    "import:registry": "node scripts/import-registry.js",
+    "build:districts": "node scripts/build-districts.mjs",
+    "mcp": "node server/mcp/stdio.js",
+    "verify": "node scripts/verify-flow.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "@wallet-standard/app": "^1.1.1",
+    "bs58": "^6.0.0",
+    "csv-parse": "^7.0.3",
+    "express": "^5.3.0",
+    "maplibre-gl": "^6.20.0",
+    "motion": "^14.14.0",
+    "multer": "^2.5.0",
+    "pptxgenjs": "^4.0.1",
+    "pretendard": "^1.3.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "tweetnacl": "^1.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "puppeteer-core": "^25.19.0",
+    "vite": "^8.4.1"
+  },
+  "description": "부산 AI 공동창업 디지털 트윈"
+}

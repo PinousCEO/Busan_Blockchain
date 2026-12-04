@@ -1,0 +1,112 @@
+{
+ "29cm": {
+  "id": "29cm",
+  "name": "29CM",
+  "group": "kr",
+  "url": "https://www.29cm.co.kr/member/login",
+  "finalUrl": "https://auth.29cm.co.kr/login",
+  "title": "로그인 - 모든 취향 곁에, 29CM",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:15:55.388Z"
+ },
+ "kakaomap": {
+  "id": "kakaomap",
+  "name": "카카오맵",
+  "group": "map",
+  "url": "https://map.kakao.com/",
+  "finalUrl": "https://map.kakao.com/",
+  "title": "카카오맵",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:12:47.147Z"
+ },
+ "linear": {
+  "id": "linear",
+  "name": "Linear",
+  "group": "global",
+  "url": "https://linear.app/login",
+  "finalUrl": "https://linear.app/login",
+  "title": "Linear",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:12:47.224Z"
+ },
+ "notion": {
+  "id": "notion",
+  "name": "Notion",
+  "group": "global",
+  "url": "https://www.notion.so/login",
+  "finalUrl": "https://app.notion.com/login",
+  "title": "Notion - 로그인",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:12:55.859Z"
+ },
+ "vercel": {
+  "id": "vercel",
+  "name": "Vercel",
+  "group": "global",
+  "url": "https://vercel.com/login",
+  "finalUrl": "https://vercel.com/login",
+  "title": "Login – Vercel",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:12:56.188Z"
+ },
+ "gumroad": {
+  "id": "gumroad",
+  "name": "Gumroad",
+  "group": "tone",
+  "url": "https://gumroad.com/login",
+  "finalUrl": "https://gumroad.com/login",
+  "title": "Log in to Gumroad",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:12:56.431Z"
+ },
+ "gumroad-signup": {
+  "id": "gumroad-signup",
+  "name": "Gumroad 가입",
+  "group": "tone",
+  "url": "https://gumroad.com/signup",
+  "finalUrl": "https://gumroad.com/signup",
+  "title": "Sign up for Gumroad",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:12:56.658Z"
+ },
+ "readcv": {
+  "id": "readcv",
+  "name": "Posts / Read.cv",
+  "group": "tone",
+  "url": "https://read.cv/login",
+  "finalUrl": "https://read.cv/login",
+  "title": "Deployment Paused",
+  "status": 402,
+  "note": null,
+  "at": "2026-12-03T03:12:56.764Z"
+ },
+ "posthog": {
+  "id": "posthog",
+  "name": "PostHog",
+  "group": "tone",
+  "url": "https://us.posthog.com/login",
+  "finalUrl": "https://us.posthog.com/login",
+  "title": "Log in • PostHog",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:12:58.016Z"
+ },
+ "arena": {
+  "id": "arena",
+  "name": "Are.na",
+  "group": "tone",
+  "url": "https://www.are.na/sign_up",
+  "finalUrl": "https://www.are.na/sign_up",
+  "title": "Sign up | Are.na",
+  "status": 200,
+  "note": null,
+  "at": "2026-12-03T03:12:58.621Z"
+ }
+}
