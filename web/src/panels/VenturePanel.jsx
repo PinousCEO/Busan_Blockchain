@@ -11,6 +11,7 @@ import * as player from '../ir/player.js';
 import { askQuestion, requestIr, clearSelection, requestPlan } from '../actions.js';
 import { CalcCard, DemandNumbers } from '../ir/Slides.jsx';
 import PilotEvidence from './PilotEvidence.jsx';
+import PhotoComparison from '../space/PhotoComparison.jsx';
 import PilotWorkspace from './PilotWorkspace.jsx';
 import { extraTabs } from './extra.jsx';
 
@@ -230,6 +231,7 @@ function Space({ v }) {
           </article>))}</div>
         <p className="note">가안 이미지는 예상 모습을 설명하는 콘셉트입니다. 현장 사진·실측·업체 견적이 들어오면 계획과 나란히 비교합니다. 가안 선택은 참여자 투표로 정합니다.</p>
       </Sheet>
+      <PhotoComparison key={v.id + '/' + alt.id} venture={v} alt={alt} base={base} onOpen={id => open('concept', id)} />
       <PlanVsActual v={v} alt={alt} base={base} />
     </>
   );

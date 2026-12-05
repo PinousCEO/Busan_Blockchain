@@ -18,6 +18,12 @@ const running = new Set();
 export default function (app) {
   sweepPendingQa();
 
+  app.post('/api/ventures/:id/photo-comparison', wrap(async (req, res) => {
+    const { photo_url, alternative_id, concept_id, wall, aspect_ratio } = req.body || {};
+    res.json(await callTool('digital-twin', 'compare_listing_photo',
+      { venture_id: req.params.id, alternative_id, concept_id, photo_url, wall, aspect_ratio }, { silent: true }));
+  }));
+
   app.get('/api/ventures/:id/ir', (req, res) => {
     const v = getVentureRaw(req.params.id);
     let ir = getIr(req.params.id, req.query.version ? Number(req.query.version) : null);

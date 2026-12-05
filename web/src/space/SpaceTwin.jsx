@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { planFor, bounds, buildShell, buildFacade, furnish, CURRENT_LOOK, conceptLook } from './build.js';
+import { planFor, bounds, buildShell, buildFacade, conceptFurniture, CURRENT_LOOK, conceptLook } from './build.js';
 
 function disposeObjects(root) {
   const geometries = new Set(), materials = new Set(), textures = new Set();
@@ -109,10 +109,7 @@ export default function SpaceTwin({ listing, alt, concept, mode = 'concept', pre
     const images = [];
     if (isConcept) {
       // 집기는 가장 넓은 실(매장)에만 놓는다. 뒤쪽의 창고·화장실 같은 작은 실은 비워 둔다.
-      const main = plan.rooms.reduce((m, r) => (r.areaM2 > m.areaM2 ? r : m), plan.rooms[0]);
-      const room = bounds({ rooms: [main] });
-      const items = furnish(alt.typeId, room, concept.palette, concept.tierId);
-      items.forEach((o) => { o.position.x += room.cx - b.cx; o.position.z += b.cy - room.cy; s.root.add(o); });
+      for (const item of conceptFurniture(plan, alt, concept).items) s.root.add(item);
       const facade = buildFacade(b, H, alt.name.replace(/\(가제\)/g, '').trim(), concept.palette, concept.tierId);
       s.root.add(facade); s.facade = facade;
       if (concept.tierId !== 'essential') { const warm = new THREE.PointLight(concept.tierId === 'signature' ? '#FFD9A8' : '#FFF1DC', concept.tierId === 'signature' ? 14 : 8, 14, 1.6); warm.position.set(0, H - 0.3, 0); s.root.add(warm); }

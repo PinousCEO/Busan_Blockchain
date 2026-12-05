@@ -208,7 +208,21 @@ export function furnish(typeId, b, c, tier = 'standard') {
   return items;
 }
 
+// 두 뷰 모두 전체 도면 중심을 기준으로 같은 실에 집기를 배치한다.
+export function conceptFurniture(plan, alt, concept) {
+  const main = plan.rooms.reduce((m, r) => r.areaM2 > m.areaM2 ? r : m);
+  const room = bounds({ rooms: [main] });
+  const floor = bounds(plan);
+  const items = furnish(alt.typeId, room, concept.palette, concept.tierId);
+  for (const item of items) {
+    item.position.x += room.cx - floor.cx;
+    item.position.z += floor.cy - room.cy;
+  }
+  return { items, room };
+}
+
 function signTexture(text, bg, fg) {
+  if (typeof document === 'undefined') return null;
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 192;
   const x = cv.getContext('2d');
   x.fillStyle = bg; x.fillRect(0, 0, 1024, 192);
