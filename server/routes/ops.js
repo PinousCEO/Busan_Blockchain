@@ -9,6 +9,7 @@ import { q, kvGet, now } from '../db.js';
 import * as A from '../auth.js';
 import { challenge, verifyWallet, enroll, walletOrigin } from '../wallet-auth.js';
 import * as F from '../lib/funding.js';
+import { escrowDemo } from '../lib/escrow-demo.js';
 import * as G from '../lib/gov.js';
 import * as W from '../lib/work.js';
 import { pilotNoticesFor, recordPilotDay } from '../lib/pilot.js';
@@ -61,6 +62,7 @@ export default function (app) {
     return chain.faucet(address, Math.min(200_000_000, Math.max(10_000, Math.floor(Number(amount) || 5_000_000)))); }));
   app.get('/api/wallets/:address/balance', wrap(async (req) => ({ balance: await chain.walletBalance(req.params.address), token: chain.TOKEN })));
   app.get('/api/chain', wrap(() => chain.chainStatus()));
+  app.get('/api/ventures/:id/escrow-demo', wrap((req) => ({ record: escrowDemo(need(ventureView(req.params.id))) })));
 
   // ── 개업 전 시범 판매 ──
   app.get('/api/ventures/:id/pilot', wrap((req) => {
@@ -89,8 +91,15 @@ export default function (app) {
   // ── 모집·예치 ── (열람은 공개)
   app.get('/api/ventures/:id/funding', wrap(async (req) => { const m = A.memberOf(req); const st = need(await F.fundingState(req.params.id));
     return { ...st, access: A.access(req.params.id, m), mine: m ? F.memberPosition(req.params.id, m.id) : null, halt: F.haltInfo(req.params.id), opening: F.openingInfo(req.params.id), changes: F.planChanges(req.params.id),
-      positions: F.positions(req.params.id).map((p) => ({ nickname: p.nickname, share: p.share, amount: p.amount, me: m?.id === p.memberId })) }; }));
+      positions: F.positions(req.params.id).map((p) => ({ nickname: p.nickname, share: p.share, amount: p.amount, units: p.units, me: m?.id === p.memberId })) }; }));
   app.post('/api/ventures/:id/funding/open', wrap((req) => { A.requireAdmin(req); return { roundId: F.openFunding(req.params.id, req.body || {}) }; }));
+  app.post('/api/ventures/:id/escrow', wrap((req) => {
+    A.requireAdmin(req);
+    const v = need(ventureView(req.params.id));
+    if (!v.active || ['closed', 'halted'].includes(v.status) || !q.get("SELECT 1 FROM rounds WHERE venture_id=? AND status='open'", v.id))
+      throw E(409, '모집 중인 사업의 금고를 개설할 수 있습니다.');
+    return chain.prepareEscrow(v.id);
+  }));
   app.post('/api/ventures/:id/deposits', wrap((req) => F.requestDeposit(A.requireMember(req), req.params.id, req.body?.wallet, req.body?.amount)));
   app.post('/api/deposits/:id/submit', wrap((req) => F.submitDeposit(A.requireMember(req), req.params.id, req.body || {})));
   app.get('/api/ventures/:id/chain', wrap((req) => ({ txs: chain.txList(req.params.id), demo: chain.demoReceipts(req.params.id) })));
@@ -171,7 +180,7 @@ export default function (app) {
   app.post('/api/ventures/:id/exit-options', wrap((req) => { A.requireInsider(req, req.params.id); return O.proposeExit(req.params.id); }));
   app.post('/api/ventures/:id/liquidate', wrap((req) => { A.requireAdmin(req); return O.liquidate(req.params.id, req.body || {}); }));
 
-  app.post('/api/admin/test-venture', wrap(async (req) => { A.requireAdmin(req); const { cloneForTest } = await import('../lib/ventures.js'); return { ventureId: cloneForTest(req.body?.from, req.body?.label) }; }));
+  app.post('/api/admin/test-venture', wrap(async (req) => { A.requireAdmin(req); const { cloneForTest } = await import('../lib/ventures.js'); return { ventureId: cloneForTest(req.body?.from, req.body?.label, req.body?.keepConcept === true) }; }));
   app.get('/api/admin/code-hint', wrap(() => ({ file: 'data/keys/admin-code.txt' })));
 
   setInterval(() => { G.closeExpired().catch(() => {}); F.sweepPlanChanges().catch(() => {}); }, 60000).unref();

@@ -5,8 +5,10 @@ import { api, post } from '../api.js';
 import { Icon, Tag, Sheet, fmtTime, fmtDate , Skeleton } from '../ui.jsx';
 import { manwon } from '@shared/model.js';
 import { PROCESS_STEPS } from '@shared/policy.js';
+import { parseDemoDeposit } from '@shared/escrow-demo.js';
 import * as wallet from '../wallet.js';
 import { AuthBox, WalletBox, refreshMe } from './account.jsx';
+import EscrowDemo from './EscrowDemo.jsx';
 
 const pct = (x) => `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`;
 function useData(path, evKeys = []) {
@@ -31,17 +33,25 @@ const Thumbs = ({ photos = [] }) => photos.length ? <div className="thumbs">{pho
 
 // ── 참여 ────────────────────────────────────────────────────────────────────
 function Invest({ v }) {
+  const planKey = [v.id, v.planVersion, v.active?.alternativeId, v.active?.conceptId, v.active?.target].join('/');
+  return <><EscrowDemo key={planKey} v={v}/><LiveFunding v={v}/></>;
+}
+function LiveFunding({ v }) {
   const me = useStore((s) => s.me);
   const [f, reload] = useData(`/api/ventures/${v.id}/funding`, ['funding', 'gov']);
   const [sp] = useData(`/api/ventures/${v.id}/spends`, ['funding', 'gov', 'work']);
   const [tx, refreshReceipts] = useData(`/api/ventures/${v.id}/chain`, ['funding']);
   const [network, refreshNetwork, networkError] = useData('/api/chain', ['funding']);
   const [checking, setChecking] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [amount, setAmount] = useState(''); const [step, setStep] = useState(''); const [terms, setTerms] = useState({ min: 100000, days: 30 });
   if (!f) return <Skeleton />;
   const open = !!f.round; const min = f.round?.terms?.minContribution || f.terms?.minContribution;
+  const extraUnits = Number(String(amount).replaceAll(',', '')) / (f.round?.terms?.unitPrice || 1);
+  const totalUnits = (f.positions || []).reduce((total, p) => total + (p.units ?? p.amount), 0);
   const deposit = async () => {
-    const amt = Math.floor(Number(String(amount).replace(/[^0-9]/g, '')));
+    let amt;
+    try { amt = parseDemoDeposit(amount, f.remaining); } catch (e) { toast(e.message, 'error'); return; }
     setStep('요청');
     const built = await act(() => post(`/api/ventures/${v.id}/deposits`, { wallet: me.wallet.address, amount: amt }));
     if (!built) return setStep('');
@@ -84,12 +94,20 @@ function Invest({ v }) {
         <p className="note mono">{f.breakdown.formula}</p>
         <div className="raise"><div className="raise-bar"><i style={{ '--w': `${Math.min(100, (f.raised / f.target) * 100)}%` }} /></div>
           <div className="raise-nums"><span>현재 모집액<b className="num">{manwon(f.raised)}</b></span><span>남은 금액<b className="num">{manwon(f.remaining)}</b></span><span>참여 회원<b className="num">{f.members}명</b></span></div></div>
+        {f.positions?.length > 0 && <details className="ed-live-positions"><summary>참여자별 확정 예치 · {f.members}명</summary>
+          <ul>{f.positions.map(p => <li key={p.nickname}><span>{p.nickname}{p.me ? ' (나)' : ''}</span><b>{p.amount.toLocaleString('ko-KR')} KRWT</b><small>{pct(p.share)}</small></li>)}</ul>
+        </details>}
         <dl className="defs">
           <div><dt>개인 최소 참여금</dt><dd>{min ? manwon(min) : <b className="need">미정</b>}</dd></div>
           <div><dt>모집 기한</dt><dd>{f.round?.terms?.deadline ? fmtDate(f.round.terms.deadline) : f.terms?.deadline ? fmtDate(f.terms.deadline) : <b className="need">미정</b>}</dd></div>
           <div><dt>모집 상태</dt><dd>{open ? ({ initial: '최초 모집 중', top_up: '변경된 목표의 부족분 모집 중', additional: `추가 모집 중 — ${f.round.terms.purpose || ''} (신규 참여 단가 ${f.round.terms.unitPrice})` })[f.round.kind] : f.rounds.length ? '모집 마감' : '모집 전'}</dd></div>
-          <div><dt>사업별 에스크로</dt><dd className="mono sm">{f.escrow ? <>{f.escrow.vault.slice(0, 10)}…{f.escrow.vault.slice(-6)} · 온체인 잔액 <b>{f.vault?.toLocaleString('ko-KR')} KRWT</b></> : <span className="need">{f.chainError || '체인 연결 대기'}</span>}</dd></div>
+          <div><dt>사업별 에스크로</dt><dd className="mono sm">{f.escrow?.initialized ? <>{f.escrow.vault.slice(0, 10)}…{f.escrow.vault.slice(-6)} · 온체인 잔액 <b>{f.vault?.toLocaleString('ko-KR')} KRWT</b></> : <span className="need">{f.chainError || '금고 개설 전'}</span>}</dd></div>
         </dl>
+        {me?.role === 'admin' && open && !f.escrow?.initialized && <button className="btn sm" disabled={opening || network?.state === 'needs_sol'} onClick={async () => {
+          setOpening(true);
+          try { await act(() => post('/api/ventures/' + v.id + '/escrow', {}), '사업 금고를 확인했습니다'); await Promise.all([reload(),refreshReceipts(),refreshNetwork()]); }
+          finally { setOpening(false); }
+        }}>{opening ? '금고 확인 중…' : '사업 금고 개설'}</button>}
         {!open && !f.rounds.length && <p className="note warn">최소 참여금과 모집 기한이 아직 정해지지 않아 예치를 받지 않습니다. 정해지지 않은 조건을 확정된 것처럼 표시하지 않습니다.</p>}
         {me?.role === 'admin' && !f.rounds.length && <div className="admin-box"><b>운영자: 모집 조건 정하기</b><label>최소 참여금(원)<input value={terms.min} onChange={(e) => setTerms({ ...terms, min: e.target.value })} /></label><label>모집 기간(일)<input value={terms.days} onChange={(e) => setTerms({ ...terms, days: e.target.value })} /></label>
           <button className="btn sm" onClick={() => act(() => post(`/api/ventures/${v.id}/funding/open`, { minContribution: Number(terms.min), deadline: new Date(Date.now() + Number(terms.days) * 86400e3).toISOString() }), '모집을 열었습니다').then(reload)}>모집 개시</button></div>}
@@ -99,8 +117,8 @@ function Invest({ v }) {
           <><WalletBox network={network} onFunded={() => { refreshNetwork(); reload(); }} />
             {open && <div className="deposit"><label>예치 금액(원)<input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={min ? `${min.toLocaleString('ko-KR')} 이상` : ''} /></label>
               <div className="chip-row">{[min, 1_000_000, 5_000_000, f.remaining].filter((x, i, a) => x && a.indexOf(x) === i && x <= f.remaining).map((x) => <button key={x} className="chip" onClick={() => setAmount(String(x))}>{x === f.remaining ? '남은 금액 전부' : manwon(x)}</button>)}</div>
-              {Number(amount) > 0 && <p className="note">예상 경제적 참여 비율 {pct(Number(amount) / (f.round.terms.unitPrice || 1) / ((f.positions.reduce((s, p) => s + p.amount, 0) || 0) + Number(amount) / (f.round.terms.unitPrice || 1)) || 0)} (현재 참여자 기준). 의결권은 금액과 관계없이 회원당 한 표입니다.</p>}
-              <button className="btn accent wide" disabled={!!step || !(Number(amount) > 0) || network?.state === 'needs_sol'} onClick={deposit}>{step ? `${step} 중…` : '이 사업에 예치'}</button>
+              {extraUnits > 0 && <p className="note">예치 후 내 예상 참여 비율 {pct(((f.mine?.units || 0) + extraUnits) / (totalUnits + extraUnits))} (현재 참여자 기준). 의결권은 회원당 한 표입니다.</p>}
+              <button className="btn accent wide" disabled={!!step || !(extraUnits > 0) || network?.state === 'needs_sol'} onClick={deposit}>{step ? `${step} 중…` : '이 사업에 예치'}</button>
               <p className="hint">예치금은 이 사업의 에스크로에만 들어가며 다른 사업과 섞이지 않습니다. 현장 확인에서 핵심 전제가 틀리면 미집행 예치금은 전액 반환됩니다.</p></div>}
           </>)}
       </Sheet>
@@ -128,7 +146,7 @@ function Invest({ v }) {
         {me?.role === 'admin' && <PayeeForm vid={v.id} />}</Sheet>}
       {tx && <Sheet label="온체인 거래 영수증">{tx.txs.length ? <ul className="rows txs">{tx.txs.slice(0, 30).map((t) => <li key={t.signature}>
         <St s={t.status === 'ledger_reset' ? '원장 초기화 전' : t.status} />
-        <Tag>{({ deposit: '예치', spend: '지출', revenue_in: '매출 입금', restore: '잔액 복구', liability: '채무 지급', asset_proceeds: '자산 처분', ...KIND })[t.kind] || t.kind}</Tag>
+        <Tag>{({ escrow_open:'금고 개설', deposit: '예치', spend: '지출', revenue_in: '매출 입금', restore: '잔액 복구', liability: '채무 지급', asset_proceeds: '자산 처분', ...KIND })[t.kind] || t.kind}</Tag>
         <b className="num">{t.amount?.toLocaleString('ko-KR')} KRWT</b>
         {t.slot != null && <small>슬롯 {t.slot.toLocaleString('ko-KR')}</small>}
         {t.explorer ? <a className="link" href={t.explorer} target="_blank" rel="noreferrer">Devnet 거래 보기 <Icon n="ext" s={12} /></a> : <span title={t.signature} className="mono">{t.signature.slice(0, 14)}…</span>}

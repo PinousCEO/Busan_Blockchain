@@ -262,7 +262,9 @@ function Studio({ venture, alt, concept, stage, presenting }) {
           </div>
           <div>
             <dt>모집 목표</dt>
-            <dd>{manwon(concept.target)}</dd>
+            <dd>{!presenting && venture.active?.alternativeId === alt.id && venture.active?.conceptId === concept.id
+              ? <a className="studio-escrow" href={'/?venture=' + encodeURIComponent(venture.id) + '&tab=invest#escrow'}>{manwon(concept.target)} · 모의 투자 ↗</a>
+              : manwon(concept.target)}</dd>
           </div>
           <div>
             <dt>추천 가안 대비</dt>

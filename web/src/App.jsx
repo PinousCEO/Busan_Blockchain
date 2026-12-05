@@ -70,6 +70,7 @@ export default function App() {
     };
     const url = new URL(location.href), q = url.searchParams;
     const spaceLink = q.get('tab') === 'space' && url.hash === '#compare-3d' && !!q.get('venture');
+    const directPanel = spaceLink || (q.get('tab') === 'invest' && url.hash === '#escrow' && !!q.get('venture'));
     let d = null, closed = false;
     try {
       if (renderMode !== 'space') d = new Director(mapEl.current, handlers);
@@ -78,21 +79,21 @@ export default function App() {
       mapEl.current.replaceChildren();
       toast('이 브라우저에서는 3D 지도를 표시할 수 없습니다. 사업 자료와 영상은 열 수 있습니다.');
     }
-    player.twinRef.current = spaceLink ? null : d;
+    player.twinRef.current = directPanel ? null : d;
     window.__twin = d;
     let off = () => {};
     const mapLoaded = d?.ready.then(() => {
       if (closed) return;
       player.twinRef.current = d;
       setMapReady(true); set({ view: d.view() });
-      if (spaceLink) {
+      if (directPanel) {
         const { venture, listing, zone } = get();
         const site = venture ? { ...venture.listing, sigungu: venture.sigungu } : listing;
         if (site) { d.flySite(site, {zoom:16.4}); if (zone) d.setZone(zone, site); }
       }
     });
     (async () => {
-      try { await Promise.all([spaceLink ? undefined : mapLoaded, bootstrap()]); } catch (e) { toast('자료를 불러오지 못했습니다: ' + e.message, 'error'); }
+      try { await Promise.all([directPanel ? undefined : mapLoaded, bootstrap()]); } catch (e) { toast('자료를 불러오지 못했습니다: ' + e.message, 'error'); }
       if (closed) return;
       setReady(true);
       if (renderMode) { runRender().catch((e) => { window.__renderError = String(e); window.__ready = true; }); return; }

@@ -40,6 +40,7 @@
 .space-studio footer dl>div { display:flex; align-items:baseline; gap:10px; }
 .space-studio footer dt { font-size:11px; }
 .space-studio footer dd { font-size:14px; }
+.studio-escrow { color:inherit; text-decoration:underline; text-underline-offset:3px; }
 @container studio (max-aspect-ratio:1/1) {
   .studio-pictures.pair { flex-direction:column; }
   .studio-viewport.pair .studio-tags::after { top:50%; bottom:auto; left:0; right:0; width:auto; height:2px; transform:none; }

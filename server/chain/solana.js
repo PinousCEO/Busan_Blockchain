@@ -7,7 +7,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import bs58 from 'bs58';
-import { Connection, Keypair, PublicKey, Transaction, TransactionInstruction, SystemProgram, LAMPORTS_PER_SOL } from '@solana/web3.js';
+import { Connection, Keypair, Message, PublicKey, Transaction, TransactionInstruction, SystemProgram, LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { getAccount, getMint, getAssociatedTokenAddressSync, createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, createInitializeMint2Instruction, createMintToInstruction, MINT_SIZE, TOKEN_PROGRAM_ID, TokenAccountNotFoundError } from '@solana/spl-token';
 import { config } from '../config.js';
 import { kvGet, kvSet, q, now, J } from '../db.js';
@@ -191,6 +191,7 @@ async function bootstrap(genesis) {
   }
   if (reset) {
     q.run("UPDATE chain_txs SET status='ledger_reset' WHERE status='confirmed'");
+    q.run("UPDATE deposits SET status='failed',error='로컬 원장이 교체되어 예치 요청이 만료됐습니다.' WHERE status='requested'");
     kvSet('chain.resetAt', now());
   }
   kvSet('chain.mint', mint);
@@ -259,7 +260,6 @@ export function demoReceipts(sourceId) {
 }
 
 async function mintForReading() {
-  if (!DEVNET) return (await ready()).mint;
   const genesis = await checkedGenesis();
   const mint = kvGet('chain.genesis') === genesis && kvGet('chain.mint');
   return mint ? new PublicKey(mint) : null;
@@ -270,19 +270,47 @@ async function tokenBalance(address) {
   catch (e) { if (e instanceof TokenAccountNotFoundError) return 0; throw e; }
 }
 
+async function readEscrow(mint, authority) {
+  const vault = getAssociatedTokenAddressSync(mint, authority);
+  let account;
+  try { account = await getAccount(connection(), vault, COMMIT); }
+  catch (e) { if (!(e instanceof TokenAccountNotFoundError)) throw e; }
+  if (account && (!account.isInitialized || !account.mint.equals(mint) || !account.owner.equals(authority)))
+    throw new Error('사업 금고의 토큰 또는 출금 권한이 일치하지 않습니다.');
+  return { authority: authority.toBase58(), vault: vault.toBase58(), mint: mint.toBase58(), initialized: !!account,
+    balance: account ? Number(account.amount) : null, explorer: DEVNET && account ? devnetExplorer('address', vault.toBase58()) : null };
+}
+
 export async function ventureEscrow(ventureId) {
   const mint = await mintForReading();
-  if (!mint) throw new Error('KRWT 발행 전');
-  const esc = escrowKey(ventureId);
-  const vault = getAssociatedTokenAddressSync(mint, esc.publicKey);
-  return { authority: esc.publicKey.toBase58(), vault: vault.toBase58(), mint: mint.toBase58(), explorer: DEVNET ? devnetExplorer('address', vault.toBase58()) : null };
+  const key = loadKey('escrow-' + ventureId, false);
+  return mint && key ? readEscrow(mint, key.publicKey) : null;
+}
+
+const openingVaults = new Map();
+export function prepareEscrow(ventureId) {
+  if (!openingVaults.has(ventureId))
+    openingVaults.set(ventureId, openVault(ventureId).finally(() => openingVaults.delete(ventureId)));
+  return openingVaults.get(ventureId);
+}
+async function openVault(ventureId) {
+  const { mint } = await ready();
+  const payer = platform(), authority = escrowKey(ventureId).publicKey;
+  const before = await readEscrow(mint, authority);
+  if (before.initialized) return { escrow: before, created: false };
+  const tx = new Transaction().add(
+    createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, new PublicKey(before.vault), authority, mint),
+    memoIx({ v: ventureId, k: 'escrow_open', r: before.vault })
+  );
+  const receipt = await sendTx(tx, [payer]);
+  record(receipt.signature, ventureId, 'escrow_open', before.vault, 0, 'confirmed', { vault: before.vault, slot: receipt.slot });
+  const escrow = await readEscrow(mint, authority);
+  if (!escrow.initialized) throw new Error('금고 개설 거래를 전송했습니다. 원장 상태를 다시 확인하세요.');
+  return { escrow, created: true, ...receipt };
 }
 
 export async function vaultBalance(ventureId) {
-  const mint = await mintForReading();
-  if (!mint) return null;
-  const vault = getAssociatedTokenAddressSync(mint, escrowKey(ventureId).publicKey);
-  return tokenBalance(vault);
+  return (await ventureEscrow(ventureId))?.balance ?? null;
 }
 export async function walletBalance(address) {
   const mint = await mintForReading();
@@ -302,7 +330,7 @@ export async function faucet(address, amount) {
 
 /** 예치 트랜잭션 작성: 수수료는 플랫폼이 내고, 참여자 지갑이 이체에 서명한다 */
 export async function buildDeposit(ventureId, wallet, amount, depositId) {
-  const { mint } = await ready();
+  const { mint, genesis } = await ready();
   const c = connection(); const p = platform(); const owner = new PublicKey(wallet);
   const esc = escrowKey(ventureId);
   const from = getAssociatedTokenAddressSync(mint, owner);
@@ -314,7 +342,27 @@ export async function buildDeposit(ventureId, wallet, amount, depositId) {
   const bh = await c.getLatestBlockhash();
   tx.recentBlockhash = bh.blockhash; tx.lastValidBlockHeight = bh.lastValidBlockHeight; tx.feePayer = p.publicKey;
   tx.partialSign(p);
-  return { cluster: config.solanaCluster, tx: tx.serialize({ requireAllSignatures: false }).toString('base64'), message: tx.serializeMessage().toString('base64'), blockhash: bh.blockhash, lastValidBlockHeight: bh.lastValidBlockHeight, vault: vault.toBase58() };
+  return { cluster: config.solanaCluster, genesis, tx: tx.serialize({ requireAllSignatures: false }).toString('base64'), message: tx.serializeMessage().toString('base64'), blockhash: bh.blockhash, lastValidBlockHeight: bh.lastValidBlockHeight, vault: vault.toBase58() };
+}
+
+// 금고 잔액을 넘는 중복 배정을 막되, 만료되거나 이미 전송된 서명 요청이 자리를 계속 차지하지 않게 한다.
+export async function inspectDepositRequest(d) {
+  const c = connection();
+  const genesis = await checkedGenesis();
+  if (d.request_genesis && d.request_genesis !== genesis) return { state: 'expired' };
+  const transaction = d.prepared_tx ? Transaction.from(Buffer.from(d.prepared_tx, 'base64')) : Transaction.populate(Message.from(Buffer.from(d.tx_message, 'base64')));
+  if (!transaction.signature) transaction.partialSign(platform());
+  const signature = bs58.encode(transaction.signature);
+  const height = await c.getBlockHeight('finalized');
+  const status = (await c.getSignatureStatuses([signature], { searchTransactionHistory: true })).value[0];
+  if (status?.err || (!status && height > d.last_valid_height)) return { state: 'expired' };
+  const vault = transaction.instructions.find(ix => ix.programId.equals(TOKEN_PROGRAM_ID)).keys[2].pubkey.toBase58();
+  if (status && (LOCAL || ['confirmed', 'finalized'].includes(status.confirmationStatus))) {
+    record(signature, d.venture_id, 'deposit', d.id, d.amount, 'confirmed', { from: d.wallet, vault, slot: status.slot, commitment: status.confirmationStatus });
+    return { state: 'confirmed', receipt: { signature, slot: status.slot } };
+  }
+  return { state:'pending', built:{ depositId:d.id, cluster:config.solanaCluster, tx:transaction.serialize({ requireAllSignatures:false }).toString('base64'),
+    message:d.tx_message, blockhash:transaction.recentBlockhash, lastValidBlockHeight:d.last_valid_height, vault } };
 }
 
 /** 참여자가 서명한 예치 제출 → 체인 확인 → 실제 입금액 검증 */
@@ -352,7 +400,7 @@ export async function payOut(ventureId, toWallet, amount, kind, refId) {
   tx.add(createTransferCheckedInstruction(vault, mint, to, esc.publicKey, BigInt(amount), DECIMALS));
   tx.add(memoIx({ v: ventureId, k: kind, r: refId }));
   const { signature: sig, slot } = await sendTx(tx, [p, esc]);
-  record(sig, ventureId, kind, refId, amount, 'confirmed', { to: toWallet, slot, vaultAfter: bal - amount });
+  record(sig, ventureId, kind, refId, amount, 'confirmed', { to: toWallet, slot, vault: vault.toBase58() });
   return { signature: sig, slot };
 }
 

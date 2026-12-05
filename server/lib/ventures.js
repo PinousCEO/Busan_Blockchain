@@ -175,7 +175,7 @@ export function planVersions(id) {
 export function planAt(id, version) { return P(q.get('SELECT plan FROM plan_versions WHERE venture_id=? AND version=?', id, version)?.plan); }
 
 // 검증용 사업: 실제 사업의 계획을 복제해 전 과정을 시험한다. 공개 목록에는 나오지 않는다.
-export function cloneForTest(sourceId, label = '검증용') {
+export function cloneForTest(sourceId, label = '검증용', keepConcept = false) {
   const src = getVentureRaw(sourceId);
   if (!src?.plan?.alternatives) throw new Error('복제할 사업계획이 없습니다');
   const srcListing = getListing(src.plan.listingId);
@@ -184,7 +184,7 @@ export function cloneForTest(sourceId, label = '검증용') {
   const { id: _i, updatedAt: _u, ...ldata } = srcListing;
   saveListingRaw({ ...structuredClone(ldata), id: listingId, provider: 'test', title: `[${label}] ${srcListing.title}` });
   const plan = { ...structuredClone(src.plan), listingId, isTest: true, testSourceId: sourceId, ventureName: `[${label}] ${src.name}`, fieldCheck: undefined, siteConfirmed: undefined, interiorDecided: undefined };
-  for (const a of plan.alternatives) delete a.selectedConceptId;
+  if (!keepConcept) for (const a of plan.alternatives) delete a.selectedConceptId;
   q.run(`INSERT INTO ventures(id,zone_id,name,status,lat,lng,sigungu,plan,plan_version,ir_version,funding,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     id, null, plan.ventureName, 'ir_open', src.lat, src.lng, src.sigungu, J({ listingId }), 0, 0, J({ minContribution: null, deadline: null, feeRate: null }), now(), now());
   savePlan(id, plan, '검증용 복제');
