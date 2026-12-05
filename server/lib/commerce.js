@@ -138,8 +138,12 @@ export function competitors(lat, lng, subs, r = 500) {
 // 화면 표시용: 구역 점포 GeoJSON(지도·분석·발표가 같은 자료를 쓴다)
 // 등록 자료는 영업 상태나 취급 품목을 제공하지 않는다. 같은 상호·지번의 행을 지점 수로 해석하지 않는다.
 export function nearbyGrocers(stores) {
+  return registeredLocations(stores.filter(s => s.sub === '슈퍼마켓'));
+}
+
+export function registeredLocations(stores) {
   const locations = new Map();
-  for (const store of stores.filter((s) => s.sub === '슈퍼마켓')) {
+  for (const store of stores) {
     const key = JSON.stringify([store.name, store.parcel || store.addr || store.id]);
     let location = locations.get(key);
     if (!location) {

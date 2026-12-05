@@ -75,6 +75,17 @@ defineServer({
     { name: 'trade_area_summary', title: '상권 요약', description: '반경 내 등록 업소 수, 업종 그룹·소분류 분포, 구이·튀김 업종 수(업종 소분류 기준)와 메뉴 미확인 수, 층 분포, 영업시간 확보 범위, 주변 시설(역·대학·주거·숙박·업무), 미사용 태그를 돌려준다.',
       input: { lat, lng, radius_m: radius },
       handler: async (a) => { const r = await C.tradeArea(a.lat, a.lng, a.radius_m); return { ...r, _summary: `반경 ${a.radius_m}m 등록 업소 ${r.totals.stores}곳(음식 ${r.totals.food}곳)` }; } },
+    { name: 'find_substitutes', title: '대체 구매처 조사', description: '매물 반경에서 상호와 업종을 함께 조회한다. 같은 필요를 해결하는 다른 업종의 검색어와 확인할 상호 전체 이름도 넣는다. 예: 반찬, 슈퍼마켓, 마트, 공동구매. 같은 상호·지번은 묶는다.',
+      input: { listing_id: z.string(), terms: z.array(z.string().trim().min(1)).min(1).max(12), radius_m: radius.default(500) },
+      handler: async ({ listing_id, terms, radius_m = 500 }) => {
+        const listing = L.getListing(listing_id);
+        if (!listing) throw new Error('매물 없음');
+        const rows = C.storesAround(listing.lat, listing.lng, radius_m).filter(s =>
+          terms.some(term => s.name === term || [s.sub, s.m].some(field => field?.includes(term))));
+        const locations = C.registeredLocations(rows);
+        return { terms, radius_m, approximate_center: !!listing.locationApprox, records: rows.length, locations_count: locations.length,
+          nearest: locations.slice(0, 30), source: C.registrySource(), limits: '등록 위치 기준. 현재 상품·가격·영업 여부와 배달·온라인 대안은 별도 자료가 필요합니다. 검색 결과 0건으로 공급 부족을 판단할 수 없습니다.' };
+      } },
     { name: 'find_competitors', title: '경쟁점 조회', description: '업종 소분류 이름 목록에 해당하는 등록 업소를 거리순으로 찾는다. 150m·300m·500m 내 개수와 가장 가까운 곳들을 돌려준다.',
       input: { lat, lng, subcategories: z.array(z.string()).min(1).describe("상가정보 소분류명. 예: ['아이스크림/빙수'], ['카페'], ['빵/도넛','떡/한과']"), radius_m: z.number().int().max(1500).default(500) },
       handler: async (a) => { const r = C.competitors(a.lat, a.lng, a.subcategories, a.radius_m); return { ...r, _summary: `${a.subcategories.join('·')} ${a.radius_m}m 내 ${r.count}곳` }; } },
@@ -109,6 +120,7 @@ defineServer({
 const BUDGET_TEXT = /^(예산|민감도)|설립비|모집액|월 손익|손익분기/;
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const altSchema = z.object({
+  market_evidence: z.array(z.object({ source: z.string().trim().min(1), observed: z.string().trim().min(1), implication: z.string().trim().min(1) })).default([]).describe("이 입지의 고객 구매행동, 대체재의 상품·가격·시간, 결제 규모를 조사한 원문 URL 또는 자료명·조회 조건과 기준일. 없으면 빈 배열."),
   type_id: z.string().describe('list_business_types 의 type_id'),
   name: z.string().describe('이 사업안의 이름(상호 가제 가능)'),
   tagline: z.string().describe('한 줄 설명'),
@@ -153,26 +165,27 @@ defineServer({
       input: {
         listing_id: z.string(), venture_name: z.string().describe('사업 이름. 예: "대연동 옛 세탁소 자리 공동창업"'), tagline: z.string(),
         site_rationale: z.string().describe('AI가 이 장소를 고른 이유'), community_benefit: z.string().describe('유휴 공간을 활용하면 지역에 어떤 도움이 되는지'),
-        alternatives: z.array(altSchema).min(2).max(4), recommended_index: z.number().int().min(0), recommendation_reason: z.string(),
+        alternatives: z.array(altSchema).min(2).max(4), recommended_index: z.number().int().min(0).nullable().describe("투자 추천 근거가 부족하면 null. 대안은 조사 기록으로만 보존합니다."), recommendation_reason: z.string(),
         uncertainties: z.array(z.string()).describe('주요 불확실성'), stop_conditions: z.array(z.string()).describe('사업을 중단하고 환급해야 하는 조건'),
       },
       handler: async (a, ctx) => {
         const l = L.getListing(a.listing_id); if (!l) throw new Error('매물 없음');
         for (const alt of a.alternatives) if (!PL.archetype(alt.type_id)) throw new Error(`알 수 없는 type_id: ${alt.type_id}`);
         if (a.recommended_index >= a.alternatives.length) throw new Error('recommended_index 범위 오류');
+        if (a.recommended_index != null && !a.alternatives[a.recommended_index].market_evidence?.length) throw new Error('추천하려면 해당 대안의 market_evidence에 확인한 원자료를 제출하세요. 근거가 없으면 recommended_index를 null로 저장하세요.');
         const allowed = ['dailyVisitors', 'ticket', 'cogsRate', 'openDays', 'areaM2', 'equipment', 'initialInventory', 'utilities', 'adsMonthly', 'miscMonthly', 'openingMisc'];
         const alts = a.alternatives.map((x, i) => {
           const overrides = Object.fromEntries(Object.entries(x.assumption_overrides || {}).filter(([k]) => allowed.includes(k)));
           const concepts = x.interior_concepts.map((c, j) => ({ id: `c${i + 1}${j + 1}`, name: c.name, tierId: c.tier_id, mood: c.mood, palette: c.palette, materials: c.materials, signage: c.signage, lighting: c.lighting, features: c.features, costMultiplier: c.cost_multiplier }));
           return { id: `alt${i + 1}`, typeId: x.type_id, name: x.name, tagline: x.tagline, whyHere: x.why_here, observedFacts: x.observed_facts.filter((t) => !BUDGET_TEXT.test(t)), hypotheses: x.hypotheses.map((h) => ({ claim: h.claim, howToVerify: h.how_to_verify })),
-            targetCustomers: x.target_customers, timeBands: x.time_bands, customerLogic: x.customer_logic.map((c) => ({ segment: c.segment, why: c.why_they_come, evidence: c.evidence, level: c.evidence_level, sharePct: c.share_pct })), relationToArea: x.relation_to_area, competition: x.competition, spaceAndEquipment: x.space_and_equipment, operations: x.operations,
+            marketEvidence: x.market_evidence || [], targetCustomers: x.target_customers, timeBands: x.time_bands, customerLogic: x.customer_logic.map((c) => ({ segment: c.segment, why: c.why_they_come, evidence: c.evidence, level: c.evidence_level, sharePct: c.share_pct })), relationToArea: x.relation_to_area, competition: x.competition, spaceAndEquipment: x.space_and_equipment, operations: x.operations,
             overrides, assumptionReasons: x.assumption_reasons, risks: x.risks, toVerify: x.to_verify, pros: x.pros, cons: x.cons,
             concepts, recommendedConceptId: concepts[Math.min(x.recommended_concept_index, concepts.length - 1)].id };
         });
         let vid = ctx.ventureId || V.listVentures().find((v) => V.getVentureRaw(v.id).plan?.listingId === l.id)?.id;
         if (!vid) vid = V.createVenture({ listing: l, name: a.venture_name });
         const plan = { listingId: l.id, ventureName: a.venture_name, tagline: a.tagline, siteRationale: a.site_rationale, communityBenefit: a.community_benefit,
-          alternatives: alts, recommendedId: alts[a.recommended_index].id, recommendationReason: a.recommendation_reason, uncertainties: a.uncertainties, stopConditions: a.stop_conditions,
+          alternatives: alts, recommendedId: alts[a.recommended_index]?.id || null, recommendationReason: a.recommendation_reason, uncertainties: a.uncertainties, stopConditions: a.stop_conditions,
           analysisRadiusM: 300, author: 'AI' };
         const prev = V.getVentureRaw(vid)?.plan;
         if (prev?.alternatives && prev.listingId !== l.id) throw new Error('이미 기획한 사업의 매물을 바꿀 수 없습니다. 같은 listing_id 로 저장하십시오.');

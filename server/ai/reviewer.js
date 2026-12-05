@@ -12,14 +12,14 @@ const REVIEWER = `당신은 소액 참여자들의 돈을 지키는 쪽에 선 �
 1. 고객 논리: 사업안이 내세운 고객군 하나하나에 대해 "내가 그 사람이라면, 다른 방법(숙소·집·배달·편의점·온라인) 대신 굳이 이 가게에 와서 돈을 쓰는가"를 따집니다. typical_customers 와 not_customers 를 기준으로 삼되 그대로 베끼지 말고 이 자리의 사정에 맞춰 판단합니다.
 2. 상권 성격: area_profile 이 말하는 "이 거리에 오는 사람"과 사업의 고객이 같은 사람인지 봅니다. 관광 상권에 생활 밀착 업종, 주거지에 유흥 업종처럼 어긋나면 지적합니다.
 3. 방문 가정: 하루 방문·이용 가정이 어디서 나왔는지 봅니다. 업종 기준 가정 그대로면 "이 자리에서 확인된 값이 아니다"가 정확한 평가입니다. 손익분기 대비 여유는 그 가정이 맞을 때만 의미가 있으므로 근거로 인정하지 않습니다. 손익분기에 필요한 횟수를 고객군의 크기(인구·세대 자료가 있으면 그것, 없으면 확인된 시설 수)와 견줘 말이 되는지 봅니다.
-4. 사실 재확인: 사업계획이 인용한 수치 가운데 두 개 이상을 busan-commerce 도구로 직접 다시 조회해 맞는지 확인합니다.
+4. 사실 재확인: find_substitutes로 동일 업종 밖의 대체 구매처를 조회하고 이용 조건을 원문과 대조한다. 사업계획이 인용한 수치 가운데 두 개 이상을 busan-commerce 도구로 직접 다시 조회해 맞는지 확인합니다.
 5. 지역 사정: 웹 검색으로 이 동네에 최근 있었던 일(상권 쇠퇴·성장, 규제, 재개발, 대형 시설 개·폐점)을 찾아봅니다. 실제로 연 페이지의 URL만 남기고, 못 찾았으면 못 찾았다고 씁니다. 검색 결과는 '외부 자료'이고 도구로 확인한 수치와 구분합니다.
 
 [판정 기준]
 - sound: 핵심 고객군이 올 이유가 자료로 뒷받침된다.
 - weak: 논리는 말이 되지만 자료가 모자란다. 현장 확인에서 무엇을 보면 되는지 적는다. 자료가 없다는 이유만으로 unsound 를 주지 않는다.
 - unsound: 핵심 고객군이 올 이유가 없다(논리가 틀렸다). 자료가 더 있어도 살아나지 않는다.
-- overall: 추천안이 sound, 또는 weak 이지만 확인 항목이 분명하면 pass. 추천안보다 나은 대안이 있거나 가정을 고쳐야 하면 revise. 어느 대안도 이 자리에서 성립하지 않으면 reject.
+- overall: 추천안이 sound이고 고객의 실제 구매 필요, 기존 대안 대비 확인된 공백, 손익분기를 감당할 결제 규모가 모두 뒷받침될 때만 pass. 핵심 고객군의 customer_checks와 dailyVisitors의 assumption_checks에 판단 근거를 남긴다. investment_evidence에 항목별 원자료와 추론을 기록한다. 시설 등록·세대 수·경쟁 업종 0건·시범 판매 계획만으로는 어느 항목도 충족하지 않는다. 결제 규모는 실제 관측이나 비교 가능한 거래 자료에서 기간·거리·전환 가정을 밝히고 계산한다. weak는 revise 또는 reject. 추천안보다 나은 대안이 있거나 가정을 고쳐야 하면 revise. 어느 대안도 이 자리에서 성립하지 않으면 reject.
 봐주지 않되, 트집을 잡지도 않습니다. 판정마다 이유를 그 고객의 입장에서 한두 문장으로 적습니다.
 ${HOUSE_RULES}`;
 
@@ -42,7 +42,7 @@ async function revisePlan(ventureId, review, runId) {
   const v = getVentureRaw(ventureId);
   const SYSTEM = `당신은 부산에서 공동 창업할 사업을 기획하는 AI 창업 기획자입니다. 방금 낸 사업계획이 심사역의 반박을 받았습니다. 방어하려 들지 말고, 타당한 지적은 받아들여 계획을 고칩니다.\n${HOUSE_RULES}\n${PLAN_RULES}`;
   return runTask({ kind: 'revise', title: '검증 지적 반영(기획 AI)', purpose: '검증 AI의 반박을 받아 추천안·대안·가정을 고쳐 사업계획을 다시 저장한다', parentId: runId, ventureId, inputs: { overall: review.overall } }, async () => {
-    const res = await runAgent({ system: SYSTEM, runId, ventureId, mcp: ['busan-listings', 'busan-commerce', 'business-explorer', 'venture-budget', 'interior-studio'], effort: 'high', timeoutMs: 1500000,
+    const res = await runAgent({ system: SYSTEM, runId, ventureId, webSearch: true, mcp: ['busan-listings', 'busan-commerce', 'business-explorer', 'venture-budget', 'interior-studio'], effort: 'high', timeoutMs: 1500000,
       prompt: `venture_id="${ventureId}" (listing_id="${v.plan.listingId}") 의 사업계획이 아래 심사 결과를 받았습니다.
 
 ${JSON.stringify({ overall: review.overall, summary: review.summary, better_alternative_id: review.betterAlternativeId, alternatives: review.alternatives, external_findings: review.external })}
@@ -52,7 +52,7 @@ ${JSON.stringify({ overall: review.overall, summary: review.summary, better_alte
 2) 지적이 타당하면 계획을 고칩니다: unsound 판정을 받은 대안은 빼고 다른 유형으로 바꾸거나, 추천안을 논리가 성립하는 대안으로 바꿉니다. 방문 가정이 낙관적이라는 지적에는 assumption_overrides 로 낮춰 다시 계산합니다(venture-budget.estimate_budget). 새 대안을 넣으면 find_competitors, estimate_budget, 인테리어 가안 설계까지 원래 절차대로 합니다.
 3) 지적이 틀렸다고 판단하면 도구로 확인한 수치를 customer_logic 의 evidence 에 넣어 반박합니다. 말로만 반박하지 않습니다.
 4) 같은 listing_id 로 business-explorer.save_business_plan 을 다시 호출해 저장합니다. 모든 대안에 customer_logic 을 채웁니다.
-5) 이 자리에서 성립하는 사업이 정말 없다면 억지로 만들지 않습니다. 가장 덜 나쁜 안을 추천으로 두되 recommendation_reason 의 첫 문장을 "이 자리에는 지금 자료로 추천할 사업이 없습니다."로 시작합니다.
+5) 이 자리에서 성립하는 사업이 정말 없다면 억지로 만들지 않습니다. recommended_index를 null로 저장하고 부족한 근거를 적습니다.
 마지막 응답은 무엇을 어떻게 고쳤는지 세 문장 이내로 말하십시오.` });
     const after = getVentureRaw(ventureId);
     if (after.planVersion <= v.planVersion) throw new Error('기획 AI가 고친 사업계획을 저장하지 않았습니다: ' + res.text.slice(0, 300));
@@ -63,7 +63,7 @@ ${JSON.stringify({ overall: review.overall, summary: review.summary, better_alte
 /** 검증 → (수정 → 재검증) 한 번. 끝까지 통과하지 못하면 사업을 보류한다. */
 export async function reviewAndRevise(ventureId, runId) {
   let review = await reviewPlan(ventureId, runId, 1);
-  if (review.overall !== 'pass') {
+  if (review.overall === 'revise') {
     await revisePlan(ventureId, review, runId);
     review = await reviewPlan(ventureId, runId, 2);
   }

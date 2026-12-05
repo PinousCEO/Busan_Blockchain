@@ -45,9 +45,10 @@ function PitchSheet({ v }) {
   };
   return (
     <section className="pitch-sec">
-      <span className="cap">AI의 추천</span>
+      <span className="cap">AI가 제안한 사업 후보</span>
       <h3>{p.headline}</h3>
       <p className="pt-line">{p.oneLine}</p>
+      {v.plan.recommendationReason && <div className="pt-counter"><h4>이 사업을 검토하는 이유</h4><p>{v.plan.recommendationReason}</p></div>}
       {v.demand && <div className="pitch-decision">
         <h4>하루 몇 건이 팔려야 할까</h4>
         <DemandNumbers s={v.demand} />
@@ -60,6 +61,7 @@ function PitchSheet({ v }) {
       <ol className="pt-reasons">{p.reasons.map((r, i) => (
         <li key={r.no} style={{ '--i': i }}><span className="pt-no">{r.no}</span><div>
           <b>{r.title}</b><span className="pt-meta"><em className={r.strength === '자료로 확인' ? 'ok' : 'est'}>{r.strength || '추정'}</em></span>
+          {r.cueId === 'slide_counter' && p.counter?.response && <p>{p.counter.response}</p>}
           <details className="pt-proof"><summary>{r.no}번째 근거와 출처 보기</summary><p>{r.claim}</p><ul>{r.evidence.map((e, k) => <li key={k}>{e}</li>)}</ul>
           {scenes?.cues?.[r.cueId] && <button className="link" onClick={() => show(r.cueId)}>{scenes.cues[r.cueId].cue?.overlay ? '자료 화면 보기' : '지도에서 보기'}</button>}</details>
         </div></li>))}</ol>

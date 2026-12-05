@@ -8,6 +8,8 @@ import * as V from '../lib/ventures.js';
 import { areaPopulation } from '../lib/population.js';
 import { DEMAND_NOTES } from '../../shared/catalog.js';
 
+import { evidenceTopics, requireInvestmentReview } from '../lib/investment-review.js';
+
 const VERDICT = { sound: '성립', weak: '약함 — 현장 확인으로 보완', unsound: '성립하지 않음' };
 const OVERALL = { pass: '통과', revise: '수정 필요', reject: '이 자리에서는 반려' };
 
@@ -29,7 +31,7 @@ export async function reviewPacket(ventureId) {
       const bep = a.calc.bepDailyVisitors;
       return {
         id: a.id, name: a.name, type: a.typeName, why_here: a.whyHere, target_customers: a.targetCustomers,
-        customer_logic: a.customerLogic || [], customer_logic_missing: !(a.customerLogic || []).length,
+        market_evidence: a.marketEvidence || [], customer_logic: a.customerLogic || [], customer_logic_missing: !(a.customerLogic || []).length,
         observed_facts: a.observedFacts, hypotheses: a.hypotheses, competition: a.competition,
         visit_assumption: { per_day: a.assumptions.dailyVisitors, unit: DEMAND_NOTES[a.typeId]?.visitBasis || '하루 방문', source: a.flags?.dailyVisitors === 'ai' ? '기획 AI가 조정' : '업종 기준 가정 그대로(이 자리에서 확인된 값 아님)', reasons: (a.assumptionReasons || []).filter((r) => r.field === 'dailyVisitors') },
         ticket: a.assumptions.ticket, open_days: a.assumptions.openDays,
@@ -53,9 +55,9 @@ defineServer({
     { name: 'get_plan_for_review', title: '검증 자료', description: '검증할 사업계획과 입지 자료를 돌려준다: 상권 성격, 대안별 고객 논리·방문 가정·손익분기, 업종별 실제 고객과 고객이 아닌 사람, 인구 자료(있으면), 자료의 한계.',
       input: { venture_id: z.string() },
       handler: async ({ venture_id }) => { const p = await reviewPacket(venture_id); return { ...p, _summary: `검증 자료: 대안 ${p.alternatives.length}개, 상권 성격 ${p.area_profile.map((x) => x.tag).join('·') || '특징 없음'}` }; } },
-    { name: 'submit_review', title: '검증 결과 제출', description: '대안별 판정과 전체 결론을 저장한다. 모든 대안을 판정해야 한다. 추천안이 unsound 이면 overall 은 pass 가 될 수 없다.',
+    { name: 'submit_review', title: '검증 결과 제출', description: '대안별 판정과 전체 결론을 저장한다. 모든 대안을 판정해야 한다. 추천안의 구매 필요·대체재 공백·결제 규모에 근거가 있어야 통과한다.',
       input: {
-        venture_id: z.string(),
+        venture_id: z.string(), plan_version: z.number().int().describe("get_plan_for_review에서 받은 계획 버전"),
         alternatives: z.array(z.object({
           alternative_id: z.string(),
           verdict: z.enum(['sound', 'weak', 'unsound']).describe('sound=고객 논리가 자료로 뒷받침됨, weak=논리는 가능하나 자료가 부족해 현장 확인이 필요, unsound=고객이 올 이유가 성립하지 않음'),
@@ -66,6 +68,8 @@ defineServer({
           must_verify_on_site: z.array(z.string()).default([]),
         })).min(1),
         overall: z.enum(['pass', 'revise', 'reject']).describe('pass=추천안으로 IR을 열어도 됨, revise=추천안 교체나 가정 수정이 필요, reject=이 자리에서 통과할 사업안이 없음'),
+        investment_evidence: z.array(z.object({ topic: z.enum(evidenceTopics), fact_index: z.number().int().nonnegative().describe("추천안 fact_checks에서 이 관측을 독립 확인한 항목의 0부터 시작하는 번호"), source: z.string().trim().min(1).describe("직접 조회한 원문 URL 또는 MCP 조회 조건·자료 기준일"), finding: z.string().trim().min(1).describe("출처에서 확인한 관측과 적용 범위"), implication: z.string().trim().min(1).describe("이 입지의 고객 선택 또는 손익분기에 어떻게 연결되는지 계산·비교") })).default([]),
+        supported_daily: z.number().nonnegative().optional().describe("paid_volume 출처와 산식으로 설명 가능한 하루 유료 결제 건수. 손익분기는 서버가 별도로 계산"),
         better_alternative_id: z.string().optional().describe('추천안보다 논리가 나은 대안이 있으면 그 id'),
         summary: z.string().describe('결론 두세 문장(합니다체)'),
         external_findings: z.array(z.object({ finding: z.string(), url: z.string(), title: z.string().optional() })).default([]).describe('웹 검색으로 찾은 이 지역의 사정. 실제로 연 페이지의 URL만'),
@@ -73,23 +77,31 @@ defineServer({
       handler: async (a, ctx) => {
         const v = V.getVentureRaw(a.venture_id);
         if (!v?.plan?.alternatives) throw new Error('사업계획이 없습니다');
+        if (a.plan_version !== v.planVersion) throw new Error("계획이 바뀌었습니다. 현재 버전의 자료를 다시 심사하세요.");
         const ids = v.plan.alternatives.map((x) => x.id);
         const missing = ids.filter((id) => !a.alternatives.some((x) => x.alternative_id === id));
         if (missing.length) throw new Error(`판정하지 않은 대안: ${missing.join(', ')}`);
         const unknown = a.alternatives.filter((x) => !ids.includes(x.alternative_id)).map((x) => x.alternative_id);
         if (unknown.length) throw new Error(`없는 대안 id: ${unknown.join(', ')}`);
         const rec = a.alternatives.find((x) => x.alternative_id === v.plan.recommendedId);
-        if (a.overall === 'pass' && rec.verdict === 'unsound') throw new Error('추천안을 unsound 로 판정했으면 overall 은 pass 가 될 수 없습니다. revise 또는 reject 로 제출하십시오.');
+        if (a.overall === 'pass' && rec?.verdict !== 'sound') throw new Error('자료로 뒷받침된 sound 추천안만 통과할 수 있습니다. revise 또는 reject 로 제출하십시오.');
         if (a.overall === 'reject' && a.alternatives.some((x) => x.verdict === 'sound')) throw new Error('sound 인 대안이 있으면 reject 가 아니라 revise(추천안 교체)입니다.');
         if (a.better_alternative_id && !ids.includes(a.better_alternative_id)) throw new Error('better_alternative_id 가 대안 목록에 없습니다');
         const review = {
-          overall: a.overall, overallLabel: OVERALL[a.overall], summary: a.summary, recommendedVerdict: rec.verdict, betterAlternativeId: a.better_alternative_id || null,
+          overall: a.overall, overallLabel: OVERALL[a.overall], summary: a.summary, recommendedVerdict: rec?.verdict || null, betterAlternativeId: a.better_alternative_id || null,
           alternatives: a.alternatives.map((x) => ({ id: x.alternative_id, verdict: x.verdict, verdictLabel: VERDICT[x.verdict],
             customerChecks: x.customer_checks, assumptionChecks: x.assumption_checks, factChecks: x.fact_checks, counter: x.strongest_counterargument, mustVerify: x.must_verify_on_site })),
+          investmentEvidence: a.investment_evidence || [], supportedDaily: a.supported_daily ?? null,
           external: a.external_findings.filter((f) => /^https?:\/\//.test(f.url)), model: ctx.model || null,
         };
+        if (a.overall === 'pass') {
+          const proposed = v.plan.alternatives.find(x => x.id === v.plan.recommendedId);
+          const listing = v.plan.listingId ? L.getListing(v.plan.listingId) : null;
+          const { calc } = V.calcAlternative(proposed, listing);
+          requireInvestmentReview(rec, review.investmentEvidence, a.supported_daily, calc.bepDailyVisitors);
+        }
         const saved = V.setPlanReview(a.venture_id, review);
-        return { saved: true, round: saved.round, overall: a.overall, _summary: `검증 ${saved.round}차: ${OVERALL[a.overall]} — 추천안 ${VERDICT[rec.verdict]}` };
+        return { saved: true, round: saved.round, overall: a.overall, _summary: `검증 ${saved.round}차: ${OVERALL[a.overall]} — 추천안 ${VERDICT[rec?.verdict] || '추천 없음'}` };
       } },
   ],
 });
