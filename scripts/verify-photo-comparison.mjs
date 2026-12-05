@@ -48,7 +48,7 @@ test('MCP → 공간 전후 비교 → 같은 3D 배치', async t => {
   };
   const assets = path.join(ROOT,'web','public','space-examples');
   const app = express(); app.use(express.json()); app.use('/media/uploads',express.static(temp));
-  app.get('/api/city', (req,res) => res.json({districts:{type:'FeatureCollection',features:[]},stats:[],grid:[]}));
+  app.get('/api/city', (req,res) => res.json({districts:{type:'FeatureCollection',features:[]},stats:[],grid:{cells:[],cellLat:.01,cellLng:.01}}));
   app.get('/api/mcp', (req,res) => res.json([]));
   app.get('/api/ventures/:id/progress', (req,res) => res.json({reports:[]}));
   app.get('/api/ventures/:id/scenes', (req,res) => res.json({cues:{},slides:{}}));
@@ -66,6 +66,10 @@ test('MCP → 공간 전후 비교 → 같은 3D 배치', async t => {
   await t.test('예시는 일치하는 가안에만 표시되며 실사진보다 우선하지 않는다', async () => {
     const example = await compare();
     assert.equal(example.example,true);assert.equal(example.after_url,'/space-examples/banchan-standard.webp');
+    assert.equal(example.model_preview.before_url,'/space-examples/current-3d.webp');
+    assert.equal(example.model_preview.after_url,'/space-examples/banchan-standard-3d.webp');
+    const savedSize=name=>{const {width,height}=sizeOf(fs.readFileSync(path.join(assets,name+'-3d.webp')));return [width,height];};
+    for(const name of ['banchan-standard','banchan-essential','banchan-signature']) assert.deepEqual(savedSize(name),savedSize('current'));
     assert.equal((await compare({concept_id:'custom'})).before_url,null);
     for(const name of ['empty','banchan-standard','banchan-essential','banchan-signature']){
       const img=sizeOf(fs.readFileSync(path.join(assets,name+'.webp')));assert.deepEqual([img.type,img.width,img.height], ['webp',1536,1024]);
@@ -75,6 +79,7 @@ test('MCP → 공간 전후 비교 → 같은 3D 배치', async t => {
     fs.copyFileSync(path.join(assets,'banchan-signature.webp'),path.join(temp,'other.webp'));
     listing.photos.push({url:'/media/uploads/room.webp',kind:'interior'}); saveListing(listing);
     const real=await compare();assert.equal(real.example,false);assert.equal(real.before_url,listing.photos[0].url);assert.equal(real.after_url,null);
+    assert.equal(real.model_preview,null);
     const foreign=await client.callTool({name:'compare_listing_photo',arguments:{...selection,photo_url:'/media/uploads/unregistered.webp'}});
     assert.ok(foreign.isError);
   });
@@ -129,6 +134,73 @@ test('MCP → 공간 전후 비교 → 같은 3D 배치', async t => {
     const img=sizeOf(fs.readFileSync(path.join(temp,path.basename(result))));
     assert.ok(Math.abs(img.width/img.height-1.6)<0.002);
     assert.equal((await compare({photo_url:c.photo.url})).available,false);
+  });
+
+  await t.test('3D 전후를 같은 카메라로 회전하고 경계를 움직이면 각 쪽이 단독 보기와 일치한다',async t => {
+    const gpu=await puppeteer.launch({executablePath,headless:true,args:['--no-first-run','--enable-unsafe-swiftshader']});
+    t.after(()=>gpu.close());
+    const p=await gpu.newPage();
+    const errors=[];p.on('pageerror',e=>errors.push(e.message));
+    await p.setViewport({width:1150,height:790,hasTouch:true});
+    await p.goto(base+'/?venture=v_photo&tab=space&concept=c11#compare-3d');
+    await p.waitForSelector('.space-canvas[aria-busy="false"]').catch(async e=>{
+      throw Error(e.message+' '+JSON.stringify({errors,studio:await p.$eval('body',el=>el.innerText.slice(-400))}));
+    });
+    const button=async(group,label)=>{
+      const el=await p.waitForFunction((s,l)=>[...document.querySelectorAll(s+' button')].find(b=>b.textContent.trim()===l),{timeout:10000},group,label)
+        .catch(async e=>{throw Error(label+' '+e.message+' '+JSON.stringify({errors,url:p.url(),body:await p.$eval('body',el=>el.innerText.slice(-700))}));});
+      await el.asElement().click();await el.dispose();
+    };
+    const frame=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const bounds=()=>p.$eval('.studio-viewport',el=>{const b=el.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height};});
+    assert.ok(await p.$('.studio-viewport.pair .studio-model canvas'));
+    await button('.studio-modes','사진');
+    await p.waitForSelector('.studio-viewport.pair .studio-pictures.photo .proposed img[src$="edit.webp"]');
+    const equalPanes=()=>p.$$eval('.studio-pictures.photo>div',els=>els.map(el=>[el.clientWidth,el.clientHeight]));
+    let panes=await equalPanes();
+    assert.ok(Math.abs(panes[0][0]-panes[1][0])<=1 && panes[0][1]===panes[1][1]);
+    await button('.studio-modes','3D 공간');await button('.studio-camera','조감');await button('.studio-views','겹쳐 보기');
+    const {x,y,w,h}=await bounds();
+    await p.mouse.move(x+w*.35,y+h*.57);await p.mouse.down();await p.mouse.move(x+w*.4,y+h*.54,{steps:5});await p.mouse.up();
+    await p.mouse.wheel({deltaY:-90});
+    await frame();
+    const grab=async(f)=>{await frame();return Buffer.from(await p.screenshot({clip:{x:Math.floor(x+w*f),y:Math.floor(y+h*.35),width:Math.floor(w*.29),height:Math.floor(h*.50)}}));};
+    // Compare decoded colours. MSAA can round boundary pixels differently with a scissor.
+    const meanDifference=(a,b)=>p.evaluate(async(left,right)=>{
+      async function pixels(data){
+        const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+        const img=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+        const ctx=new OffscreenCanvas(img.width,img.height).getContext('2d');
+        ctx.drawImage(img,0,0);const out=ctx.getImageData(0,0,img.width,img.height).data;
+        img.close();return out;
+      }
+      const [a,b]=await Promise.all([pixels(left),pixels(right)]);
+      let sum=0;for(let i=0;i<a.length;i+=4)sum+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
+      return sum/(a.length*.75);
+    },a.toString('base64'),b.toString('base64'));
+    const left=await grab(.17),right=await grab(.54);
+    await button('.studio-views','전');
+    const leftError=await meanDifference(left,await grab(.17));assert.ok(leftError<.5,'적용 전 픽셀 평균 차이 '+leftError);
+    const beforeRight=await grab(.54);
+    await button('.studio-views','후');
+    const rightError=await meanDifference(right,await grab(.54));assert.ok(rightError<.5,'적용 후 픽셀 평균 차이 '+rightError);
+    assert.ok(await meanDifference(right,beforeRight)>2 || await meanDifference(left,await grab(.17))>2);
+    await button('.studio-views','겹쳐 보기');
+    const slider=await p.$('.studio-divider');await slider.focus();await p.keyboard.press('End');
+    assert.equal(await slider.evaluate(el=>el.getAttribute('aria-valuenow')),'100');
+    await p.keyboard.press('Home');assert.equal(await slider.evaluate(el=>el.getAttribute('aria-valuenow')),'0');
+    await p.setViewport({width:390,height:844,hasTouch:true});await frame();
+    await button('.studio-views','겹쳐 보기');
+    const b=await bounds(),touch=await p.createCDPSession(),pt=f=>({x:b.x+b.w*f,y:b.y+b.h/2});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt(.50)]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[pt(.70)]});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const pos=Number(await p.$eval('.studio-divider',el=>el.getAttribute('aria-valuenow')));
+    assert.ok(pos>=68 && pos<=72);
+    await button('.studio-modes','사진');await button('.studio-views','나란히');panes=await equalPanes();
+    assert.equal(panes[0][0],panes[1][0]);assert.ok(Math.abs(panes[0][1]-panes[1][1])<=1);
+    assert.ok(await p.$eval('.studio-viewport',el=>el.clientHeight>el.clientWidth));
+    await button('.studio-modes','3D 공간');await p.keyboard.press('Escape');assert.equal(await p.$('.space-studio'),null);
   });
 
   await t.test('도면과 계획 버전이 바뀌면 이전 사진 가안을 다시 쓰지 않는다',async () => {

@@ -5,6 +5,7 @@ import { loadVenture } from '../actions.js';
 import { get, set, useStore } from '../store.js';
 import { Icon } from '../ui.jsx';
 import './photo-comparison.css';
+import { usePhotoPair } from './use-photo-pair.js';
 
 async function upload(file) {
   const form = new FormData();
@@ -62,23 +63,12 @@ function LargeView({ children, close, concept, choices, onSelect }) {
 }
 
 function Pair({ venture, alt, concept, photo, canEdit, onOpen, onSelect, picker }) {
-  const [pair, setPair] = useState(null), [draft, setDraft] = useState(null);
-  const [position, setPosition] = useState(26), [large, setLarge] = useState(false), [ratio, setRatio] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [position, setPosition] = useState(50), [large, setLarge] = useState(false), [ratio, setRatio] = useState(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(''), [retry, setRetry] = useState(0);
-  const url = '/api/ventures/' + encodeURIComponent(venture.id) + '/photo-comparison';
+  const {url,pair,error:loadError,publish} = usePhotoPair(venture,alt,concept,photo?.url,retry);
   const selected = { alternative_id: alt.id, concept_id: concept.id, photo_url: photo?.url };
-  useEffect(() => {
-    const abort = new AbortController();
-    setError(''); setDraft(null); setPair(null);
-    fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ alternative_id: alt.id, concept_id: concept.id, photo_url: photo?.url }), signal: abort.signal })
-      .then(async res => {
-        const data = await res.json();
-        if (!res.ok) throw Error(data.error || '비교 사진 조회에 실패했습니다.');
-        if (!abort.signal.aborted) setPair(data);
-      }).catch(e => { if (!abort.signal.aborted) setError(e.message); });
-    return () => abort.abort();
-  }, [url, alt.id, concept.id, photo?.url, venture.planVersion, venture.updatedAt, retry]);
+  useEffect(() => { setDraft(null); setError(''); }, [pair?.comparison_key]);
   async function edit(action, file) {
     if (busy || !pair) return;
     setBusy(action); setError('');
@@ -91,7 +81,7 @@ function Pair({ venture, alt, concept, photo, canEdit, onOpen, onSelect, picker 
         setDraft(await upload(file)); setPosition(50);
       } else {
         const result = await post(url + '/publish', { ...params, after_url: draft });
-        setPair(result); setDraft(null);
+        publish(result); setDraft(null);
       }
     } catch (e) { setError(e.message); } finally { setBusy(''); }
   }
@@ -111,7 +101,7 @@ function Pair({ venture, alt, concept, photo, canEdit, onOpen, onSelect, picker 
     if (location.hash === '#compare') history.replaceState(history.state, '', location.pathname + location.search);
     setLarge(false);
   };
-  const openModel = () => { close(); onOpen(concept.id); };
+  const openModel = () => { close(); onOpen(concept.id, photo?.url); };
   const frame = pair?.before_url && <CompareFrame key={pair.before_url + (after || '')} before={pair.before_url} after={after}
     name={concept.name} example={pair.example} position={position} onMove={setPosition} onRatio={setRatio} />;
   const controls = after ? <Views position={position} setPosition={setPosition} onOpen={openModel} /> :
@@ -124,8 +114,8 @@ function Pair({ venture, alt, concept, photo, canEdit, onOpen, onSelect, picker 
       {after && <button className="space-expand" onClick={expand}><Icon n="ext" s={14} />크게 보기</button>}</div>
     {picker}
     {frame}
-    {pair ? <>{controls}<p className="space-photo-note">{note}</p></> : !error && <p role="status">비교 사진을 불러오는 중…</p>}
-    {error && <p className="space-photo-error" role="alert">{error} {!pair && <button onClick={() => setRetry(n => n + 1)}>다시 시도</button>}</p>}
+    {pair ? <>{controls}<p className="space-photo-note">{note}</p></> : !loadError && <p role="status">비교 사진을 불러오는 중…</p>}
+    {(error || loadError) && <p className="space-photo-error" role="alert">{error || loadError} {!pair && <button onClick={() => setRetry(n => n + 1)}>다시 시도</button>}</p>}
     {canEdit && photo && pair && <details className="space-edit"><summary>예상 이미지 제작·등록</summary>
       <p>원본과 같은 구도로 제작한 이미지를 올려 배치를 확인한 뒤 공개하세요.</p>
       {pair.can_generate && <button className="btn sm" disabled={!!busy} onClick={() => edit('prepare')}>{busy === 'prepare' ? '원본과 3D 배치로 생성 중…' : draft ? '가안 다시 생성' : '원본과 3D 배치로 생성'}</button>}

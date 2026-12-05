@@ -205,11 +205,11 @@ function Space({ v }) {
   const selAlt = useStore((s) => s.selectedAltId);
   const alt = v.plan.alternatives.find((a) => a.id === (selAlt || v.plan.recommendedId)) || v.plan.alternatives[0];
   const l = v.listing;
-  const open = (mode, conceptId) => set({ stage: { type: 'space', mode, altId: alt.id, conceptId }, ...(conceptId ? { selectedConceptId: conceptId } : {}) });
+  const open = (mode, conceptId, photoUrl) => set({ stage: { type: 'space', mode, altId: alt.id, conceptId, photoUrl }, ...(conceptId ? { selectedConceptId: conceptId } : {}) });
   const base = alt.concepts.find((c) => c.id === alt.recommendedConceptId) || alt.concepts[0];
   return (
     <>
-      <PhotoComparison key={v.id + '/' + alt.id} venture={v} alt={alt} base={base} onOpen={id => open('concept', id)} />
+      <PhotoComparison key={v.id + '/' + alt.id} venture={v} alt={alt} base={base} onOpen={(id, photo) => open('concept', id, photo)} />
       <Sheet no="01" label="현재 모습">
         <div className="space-now">
           {l.floorplan?.rooms?.length ? <button className="twin-thumb" onClick={() => open('current')}><Icon n="cube" s={22} /><b>현재 공간 3D 구조 열기</b><span>등록 도면 · {l.floorplan.source}</span></button>

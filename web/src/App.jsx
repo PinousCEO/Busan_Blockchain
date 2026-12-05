@@ -52,6 +52,7 @@ function Scan() {
 export default function App() {
   const mapEl = useRef(null);
   const [ready, setReady] = useState(false);
+  const [mapReady, setMapReady] = useState(false);
   const ventures = useStore((s) => s.ventures); const listings = useStore((s) => s.listings); const city = useStore((s) => s.city);
   const ventureId = useStore((s) => s.ventureId); const playerOpen = useStore((s) => s.player.open); const hasPanel = useStore((s) => !!(s.ventureId || s.listingId));
   const stageOn = useStore((s) => !!s.stage); const toastMsg = useStore((s) => s.toast);
@@ -67,26 +68,38 @@ export default function App() {
       padding: () => (renderMode ? { top: 40, bottom: renderMode === 'ir' ? 150 : 40, left: 40, right: 40 } : { top: 70, bottom: get().player.open ? 190 : 50, left: window.innerWidth > 900 ? 330 : 20, right: (get().ventureId || get().listingId) && window.innerWidth > 900 ? 470 : 20 }),
       __r: renderMode,
     };
-    let d = null;
+    const url = new URL(location.href), q = url.searchParams;
+    const spaceLink = q.get('tab') === 'space' && url.hash === '#compare-3d' && !!q.get('venture');
+    let d = null, closed = false;
     try {
-      d = new Director(mapEl.current, handlers);
+      if (renderMode !== 'space') d = new Director(mapEl.current, handlers);
     } catch (error) {
       if (renderMode) throw error;
       mapEl.current.replaceChildren();
       toast('이 브라우저에서는 3D 지도를 표시할 수 없습니다. 사업 자료와 영상은 열 수 있습니다.');
     }
-    player.twinRef.current = d;
+    player.twinRef.current = spaceLink ? null : d;
     window.__twin = d;
     let off = () => {};
+    const mapLoaded = d?.ready.then(() => {
+      if (closed) return;
+      player.twinRef.current = d;
+      setMapReady(true); set({ view: d.view() });
+      if (spaceLink) {
+        const { venture, listing, zone } = get();
+        const site = venture ? { ...venture.listing, sigungu: venture.sigungu } : listing;
+        if (site) { d.flySite(site, {zoom:16.4}); if (zone) d.setZone(zone, site); }
+      }
+    });
     (async () => {
-      try { await Promise.all([d?.ready, bootstrap()]); if (d) set({ view: d.view() }); } catch (e) { toast('자료를 불러오지 못했습니다: ' + e.message, 'error'); }
+      try { await Promise.all([spaceLink ? undefined : mapLoaded, bootstrap()]); } catch (e) { toast('자료를 불러오지 못했습니다: ' + e.message, 'error'); }
+      if (closed) return;
       setReady(true);
       if (renderMode) { runRender().catch((e) => { window.__renderError = String(e); window.__ready = true; }); return; }
       off = subscribe(onServerEvent);
-      const url = new URL(location.href);
-      const q = url.searchParams;
       if (q.get('venture')) selectVenture(q.get('venture'), { tab: q.get('tab') || undefined,
-        ...(q.get('tab') === 'space' && { alternativeId: q.get('alt'), conceptId: q.get('concept') }) });
+        ...(q.get('tab') === 'space' && { alternativeId: q.get('alt'), conceptId: q.get('concept'),
+          spaceComparison: url.hash === '#compare-3d', photoUrl: q.get('photo') }) });
       const walletLink = q.get('login') === 'wallet';
       if (walletLink) {
         q.delete('login');
@@ -95,18 +108,18 @@ export default function App() {
       await refreshMe();
       if (walletLink && !get().acct) set(get().me ? { acct: 'me', meTab: 'wallet' } : { acct: 'wallet-login' });
     })();
-    return () => { off(); d?.destroy(); };
+    return () => { closed = true; off(); d?.destroy(); };
   }, []);
 
-  useEffect(() => { if (ready && city) player.twinRef.current?.setCity(city); }, [ready, city]);
+  useEffect(() => { if (ready && mapReady && city) player.twinRef.current?.setCity(city); }, [ready, mapReady, city]);
   useEffect(() => {
     const d = player.twinRef.current;
-    if (!ready || !d) return;
+    if (!ready || !mapReady || !d) return;
     d.setVentures(ventures, ventureId);
     d.setListings(listings, new Set(ventures.map((v) => v.listingId)));
     const counts = {}; for (const v of ventures) if (v.status !== 'shelved') counts[v.sigungu] = (counts[v.sigungu] || 0) + 1;
     d.setDistrictCounts(counts);
-  }, [ready, ventures, listings, ventureId]);
+  }, [ready, mapReady, ventures, listings, ventureId]);
 
   return (
     <div className={'app' + (playerOpen ? ' ir-on' : '') + (hasPanel ? ' has-panel' : '') + (stageOn ? ' stage-on' : '') + (renderMode ? ' render render-' + renderMode : '')}>

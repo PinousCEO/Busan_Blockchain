@@ -68,6 +68,7 @@ export function photoComparison(args) {
   const after = c.sample ? '/space-examples/' + c.sample + '.webp' : published ? saved.url : null;
   return { ...c.selection, available: !!after, example: !!c.sample, comparison_key: c.cacheKey,
     before_url: c.photo?.url || (c.sample ? exampleBefore : null), after_url: after || null,
+    model_preview: c.sample ? { before_url:'/space-examples/current-3d.webp', after_url:'/space-examples/'+c.sample+'-3d.webp' } : null,
     can_generate: !!c.local && process.env.IMAGE_PROVIDER === 'openai' && !!process.env.OPENAI_API_KEY,
     reason: after ? null : c.photo ? '이 사진으로 제작한 가안이 아직 없습니다.' : '이 매물의 현장 사진이 아직 없습니다.' };
 }

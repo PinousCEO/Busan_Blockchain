@@ -30,12 +30,13 @@ export async function loadVenture(id) {
   return venture;
 }
 
-export async function selectVenture(id, { fly = true, tab, alternativeId = null, conceptId = null } = {}) {
+export async function selectVenture(id, { fly = true, tab, alternativeId = null, conceptId = null, spaceComparison = false, photoUrl = null } = {}) {
   if (get().player.open) closeIr();
   set({ ventureId: id, listingId: null, venture: null, zone: null, ir: null, qa: [], scenes: null, hud: null, stage: null, overrides: {}, selectedAltId: alternativeId, selectedConceptId: conceptId, tab: tab || 'overview' });
   const v = await loadVenture(id);
   if (!v) return;
   set({ district: v.sigungu });
+  if (spaceComparison && v.plan?.alternatives?.length) set({ stage: { type:'space', mode:'concept', altId:alternativeId, conceptId, photoUrl } });
   const site = { ...v.listing, sigungu: v.sigungu };
   if (fly) twinRef.current?.flySite(site, { zoom: 16.4 });
   try {

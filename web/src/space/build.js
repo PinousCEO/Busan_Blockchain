@@ -1,5 +1,8 @@
 // 매장 공간 3D 구성: 2D 도면(방 다각형) → 벽을 세운 3D 구조, 인테리어 가안 → 마감·집기 배치
 import * as THREE from 'three';
+import { shopFixtures } from './shop-fixtures.js';
+import { architectureMaterials, ceilingForRoom, serviceDoor, wallTrim } from './architecture.js';
+import { plantAnchor } from './surfaces.js';
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.02, ...o });
 const box = (w, h, d, m) => { const g = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); g.castShadow = true; g.receiveShadow = true; return g; };
@@ -79,19 +82,21 @@ function floorPlanEdges(rooms) {
 }
 
 /** 도면 x는 3D x, 도면 y는 3D -z에 대응한다. */
-export function buildShell(plan, look) {
+export function buildShell(plan, look, surfaces, sampleInterior = false) {
   const g = new THREE.Group();
   const H = plan.ceilingHeight || 2.8;
   const b = bounds(plan);
-  const wallM = mat(look.wall);
+  const finishes = surfaces && architectureMaterials(look, surfaces, b, H);
+  const wallM = finishes?.wall || mat(look.wall);
   const glassM = new THREE.MeshPhysicalMaterial({ color: '#BFDCE6', transparent: true, opacity: 0.28, depthWrite: false, roughness: 0.12 });
   const walls = new THREE.Group(); walls.name = 'walls';
-  const floorM = mat(look.floor, { roughness: look.floorRough ?? 0.6 });
+  const floorM = finishes?.floor || mat(look.floor, { roughness: look.floorRough ?? 0.6 });
   for (const room of plan.rooms) {
     const shape = new THREE.Shape(room.polygon.map(([x, y]) => new THREE.Vector2(x - b.cx, y - b.cy)));
     const floor = new THREE.Mesh(new THREE.ShapeGeometry(shape), floorM);
     floor.name = 'floor'; floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
     g.add(floor);
+    if (finishes) ceilingForRoom(g, room, shape, b, H, finishes, plan.assumed);
   }
   const edges = floorPlanEdges(plan.rooms);
   for (const { a, b: end, normal, shared } of edges) {
@@ -104,10 +109,13 @@ export function buildShell(plan, look) {
       m.rotation.y = Math.atan2(uy, ux);
       m.castShadow = !p.glass; m.receiveShadow = true;
       m.userData.cutaway = !shared && normal.x + normal.z > 0.01;
+      if (!shared) m.userData.wallNormal = normal;
       walls.add(m);
+      if (finishes) wallTrim(g, m, p.t1-p.t0, h, p.glass, p.y0 === 0, finishes);
     }
   }
   g.add(walls);
+  if (finishes && sampleInterior && plan.assumed) serviceDoor(g, b, H, finishes);
   // 2D 도면 선(바닥 위)
   const pts = [];
   for (const { a, b: c } of edges) pts.push(new THREE.Vector3(a[0] - b.cx, 0.012, -(a[1] - b.cy)), new THREE.Vector3(c[0] - b.cx, 0.012, -(c[1] - b.cy)));
@@ -170,91 +178,104 @@ function checkout(width, finish) {
 }
 
 /** 사업 유형별 집기 배치. 공간 경계(b) 안에서 벽을 따라 놓는다. */
-export function furnish(typeId, b, c, tier = 'standard') {
+export function furnish(typeId, b, c, tier = 'standard', surfaces) {
   const items = [];
+  const detailed = surfaces && shopFixtures(c, tier, surfaces, typeId);
+  const worktop = detailed?.counter || counter;
+  const shelves = detailed ? (w,h,_finish,d) => detailed.shelf(w,h,d,typeId === 'pet_supplies') : shelf;
+  const appliance = detailed?.machine || machine;
   const A = mat(c.accent), C = mat(c.counter), W = b.w, D = b.d;
   const put = (o, x, z, ry = 0) => { o.position.x = x; o.position.z = z; o.rotation.y = ry; items.push(o); };
   // 좌표: x ∈ [-W/2, W/2], z ∈ [-D/2(안쪽) , D/2(전면)]
   const L = -W / 2, Rr = W / 2, back = -D / 2, front = D / 2;
+  const chest = detailed?.freezer || freezer;
+  const seatDesk = detailed?.desk || desk;
+  const cabin = detailed ? (w,d) => detailed.booth(w,d,typeId === 'coin_karaoke') : booth;
+  const seating = detailed?.table || table;
+  const potted = detailed ? () => plantAnchor(.84,0,0,0) : plant;
   const along = (zFrom, zTo, step, fn) => { for (let z = zFrom; z <= zTo; z += step) fn(z); };
   switch (typeId) {
     case 'unmanned_icecream':
-      along(back + 1.0, front - 1.6, 1.25, (z) => { put(freezer(1.15, A), L + 0.5, z, Math.PI / 2); put(freezer(1.15, A), Rr - 0.5, z, -Math.PI / 2); });
-      if (W > 4) along(back + 1.4, front - 2.2, 1.3, (z) => put(freezer(1.2, A), 0, z, Math.PI / 2));
-      put(counter(0.7, C), Rr - 0.75, front - 0.7, Math.PI); put(shelf(Math.min(W - 1, 2.4), 1.9, A), 0, back + 0.25);
+      along(back + 1.0, front - 1.6, 1.25, (z) => { put(chest(1.15, A), L + 0.5, z, Math.PI / 2); put(chest(1.15, A), Rr - 0.5, z, -Math.PI / 2); });
+      if (W > 4) along(back + 1.4, front - 2.2, 1.3, (z) => put(chest(1.2, A), 0, z, Math.PI / 2));
+      put(worktop(0.7, C), Rr - 0.75, front - 0.7, Math.PI); put(shelves(Math.min(W - 1, 2.4), 1.9, A), 0, back + 0.25);
       break;
     case 'self_laundry':
-      along(back + 0.9, front - 1.3, 0.78, (z) => { put(machine(0.68, 0.95, 0.66, '#F2F4F5'), L + 0.42, z, Math.PI / 2); const d = machine(0.72, 1.9, 0.7, '#E8ECEE', c.accent); put(d, Rr - 0.44, z, -Math.PI / 2); });
-      put(counter(Math.min(1.8, W - 2.2), C), 0, 0, Math.PI / 2); put(plant(), L + 0.4, front - 0.5);
+      along(back + 0.9, front - 1.3, 0.78, (z) => { put(appliance(0.68, 0.95, 0.66, '#F2F4F5'), L + 0.42, z, Math.PI / 2); const d = appliance(0.72, 1.9, 0.7, '#E8ECEE', c.accent); put(d, Rr - 0.44, z, -Math.PI / 2); });
+      put(worktop(Math.min(1.8, W - 2.2), C), 0, 0, Math.PI / 2); put(potted(), L + 0.4, front - 0.5);
       break;
     case 'study_cafe':
-      for (let x = L + 0.8; x <= Rr - 0.8; x += 1.15) along(back + 0.9, front - 1.8, 1.5, (z) => put(desk(A), x, z));
-      put(counter(1.4, C), Rr - 1, front - 0.6, Math.PI);
+      for (let x = L + 0.8; x <= Rr - 0.8; x += 1.15) along(back + 0.9, front - 1.8, 1.5, (z) => put(seatDesk(A), x, z));
+      put(worktop(1.4, C), Rr - 1, front - 0.6, Math.PI);
       break;
     case 'unmanned_photo':
-      along(back + 1.0, front - 1.8, 1.7, (z) => put(booth(1.3, 1.3, A), L + 0.8, z, Math.PI / 2));
-      put(shelf(Math.min(2.2, D - 2), 1.7, C), Rr - 0.25, 0, -Math.PI / 2); put(plant(), Rr - 0.45, front - 0.5);
+      along(back + 1.0, front - 1.8, 1.7, (z) => put(cabin(1.3, 1.3, A), L + 0.8, z, Math.PI / 2));
+      put(shelves(Math.min(2.2, D - 2), 1.7, C), Rr - 0.25, 0, -Math.PI / 2); put(potted(), Rr - 0.45, front - 0.5);
       break;
     case 'coin_karaoke':
-      for (let x = L + 1; x <= Rr - 1; x += 1.9) along(back + 1.0, front - 2, 1.9, (z) => put(booth(1.6, 1.6, A), x, z));
-      put(counter(1.5, C), 0, front - 0.6, Math.PI);
+      for (let x = L + 1; x <= Rr - 1; x += 1.9) along(back + 1.0, front - 2, 1.9, (z) => put(cabin(1.6, 1.6, A), x, z));
+      put(worktop(1.5, C), 0, front - 0.6, Math.PI);
       break;
     case 'flower':
-      along(back + 0.8, front - 1.2, 1.1, (z) => { put(shelf(0.95, 1.5, C, 0.45), L + 0.3, z, Math.PI / 2); });
-      for (const [x, z] of [[0, 0.2], [0.9, -0.6], [-0.3, -1.3], [1.2, 0.9]]) if (Math.abs(x) < W / 2 - 0.5 && Math.abs(z) < D / 2 - 0.5) put(plant(), x, z);
-      put(counter(1.4, A), Rr - 0.9, back + 0.6);
+      along(back + 0.8, front - 1.2, 1.1, (z) => { put(shelves(0.95, 1.5, C, 0.45), L + 0.3, z, Math.PI / 2); });
+      for (const [x, z] of [[0, 0.2], [0.9, -0.6], [-0.3, -1.3], [1.2, 0.9]]) if (Math.abs(x) < W / 2 - 0.5 && Math.abs(z) < D / 2 - 0.5) put(potted(), x, z);
+      put(worktop(1.4, A), Rr - 0.9, back + 0.6);
       break;
     case 'banchan': {
       const essential = tier === 'essential';
       const width = Math.min(1.15, W * 0.28, D * 0.22);
       for (const depth of [front - D * 0.18, front - D * 0.40]) {
-        put(deliCase(width, A), L + 0.48, depth, Math.PI / 2);
+        put((detailed?.deliCase || deliCase)(width, A), L + 0.48, depth, Math.PI / 2);
       }
-      put(counter(Math.max(0.55, W - 1.18), C), 0, back + D * 0.28);
+      put((detailed?.prep || counter)(Math.max(0.55, W - 1.18), C), 0, back + D * 0.28);
       if (!essential) {
-        const screen = box(Math.max(0.45, W * 0.45), 0.65, 0.035, mat('#BCDADD', { transparent: true, opacity: 0.48, depthWrite: false }));
+        const screen = box(Math.max(0.45, W * 0.45), 0.65, 0.035, detailed?.glass || mat('#BCDADD', { transparent: true, opacity: 0.48, depthWrite: false }));
         screen.position.y = 1.30; put(screen, -W * 0.17, back + D * 0.28 + 0.31);
-        put(shelf(Math.min(1.25, D * 0.22), 1.15, C), Rr - 0.26, front - D * 0.26, -Math.PI / 2);
+        put(shelves(Math.min(1.25, D * 0.22), 1.15, C), Rr - 0.26, front - D * 0.26, -Math.PI / 2);
       }
       const trim = mat('#35483B');
       const lettering = mat('#FFFFFF', { map: signTexture('오늘의 반찬', '#35483B', '#FFFFFF') });
       const menu = box(Math.min(1.15, W * 0.35), 0.37, 0.06, [trim, trim, trim, trim, lettering, trim]);
       menu.position.y = 1.64; put(menu, 0, back + 0.09);
-      put(checkout(Math.min(1.35, W * 0.4), C), Rr - W * 0.25, essential ? front - D * 0.25 : 0);
+      if (detailed && D > 3.6 && W > 2.5) {
+        menu.position.y = Math.min(2.16, 1.64 + D*.055);
+        put(detailed.kitchenWall(W), -W*.095, back);
+      }
+      put((detailed?.checkout || checkout)(Math.min(1.35, W * 0.4), C), Rr - W * 0.25, essential ? front - D * 0.25 : 0);
       break;
     }
     case 'pet_supplies':
-      along(back + 0.9, front - 1.3, 1.25, (z) => { put(shelf(1.15, 1.8, A), L + 0.25, z, Math.PI / 2); put(shelf(1.15, 1.8, A), Rr - 0.25, z, -Math.PI / 2); });
-      if (W > 3.8) put(shelf(Math.min(2.2, D - 3), 1.2, C, 0.6), 0, -0.2, Math.PI / 2);
-      put(counter(1.3, C), Rr - 0.9, front - 0.7, Math.PI);
+      along(back + 0.9, front - 1.3, 1.25, (z) => { put(shelves(1.15, 1.8, A), L + 0.25, z, Math.PI / 2); put(shelves(1.15, 1.8, A), Rr - 0.25, z, -Math.PI / 2); });
+      if (W > 3.8) put(shelves(Math.min(2.2, D - 3), 1.2, C, 0.6), 0, -0.2, Math.PI / 2);
+      put((detailed?.checkout || counter)(1.3, C), Rr - 0.9, front - 0.7, Math.PI);
       break;
     case 'dessert_shop':
-      put(counter(Math.min(W - 1.2, 2.6), C), 0, back + 1.5); put(shelf(Math.min(W - 0.6, 3), 2, A), 0, back + 0.25);
-      { const sc = freezer(1.6, A); put(sc, L + 1.2, front - 1.2, 0); }
-      for (const [x, z] of [[Rr - 0.9, 0.3], [Rr - 0.9, front - 1.1], [L + 0.9, 0.2]]) put(table(0.32, A), x, z);
+      put(worktop(Math.min(W - 1.2, 2.6), C), 0, back + 1.5); put(shelves(Math.min(W - 0.6, 3), 2, A), 0, back + 0.25);
+      { const sc = chest(1.6, A); put(sc, L + 1.2, front - 1.2, 0); }
+      for (const [x, z] of [[Rr - 0.9, 0.3], [Rr - 0.9, front - 1.1], [L + 0.9, 0.2]]) put(seating(0.32, A), x, z);
       break;
     case 'salad_sandwich':
-      put(counter(Math.min(W - 1.0, 3.2), C), 0, back + 1.4); put(shelf(Math.min(W - 0.6, 3.2), 2, A), 0, back + 0.25);
+      put(worktop(Math.min(W - 1.0, 3.2), C), 0, back + 1.4); put(shelves(Math.min(W - 0.6, 3.2), 2, A), 0, back + 0.25);
       { const guard = box(Math.min(W - 1.2, 3), 0.35, 0.02, new THREE.MeshPhysicalMaterial({ color: '#CFE7F2', transparent: true, opacity: 0.4, roughness: 0.05 })); guard.position.y = 1.16; put(guard, 0, back + 1.72); }
-      put(freezer(1.3, A), L + 0.5, 0.2, Math.PI / 2);
-      for (const z of [front - 0.9, front - 2.0]) put(table(0.3, A), Rr - 0.85, z);
-      put(plant(), L + 0.4, front - 0.5);
+      put(chest(1.3, A), L + 0.5, 0.2, Math.PI / 2);
+      for (const z of [front - 0.9, front - 2.0]) put(seating(0.3, A), Rr - 0.85, z);
+      put(potted(), L + 0.4, front - 0.5);
       break;
     default: // takeout_cafe 등
-      put(counter(Math.min(W - 1.0, 3), C), 0, back + 1.3); put(shelf(Math.min(W - 0.6, 3), 1.9, A), 0, back + 0.25);
-      { const esp = box(0.7, 0.42, 0.5, mat('#2B3238', { metalness: 0.5, roughness: 0.3 })); esp.position.y = 1.18; put(esp, -0.5, back + 1.3); }
-      for (const [x, z] of [[Rr - 0.8, front - 1.0], [L + 0.8, front - 1.0]]) put(table(0.3, A), x, z);
-      put(plant(), Rr - 0.4, back + 0.5);
+      put(worktop(Math.min(W - 1.0, 3), C), 0, back + 1.3); put(shelves(Math.min(W - 0.6, 3), 1.9, A), 0, back + 0.25);
+      { const esp = detailed ? detailed.espresso() : box(0.7, 0.42, 0.5, mat('#2B3238', { metalness: 0.5, roughness: 0.3 })); esp.position.y = 1.18; put(esp, -0.5, back + 1.3); }
+      for (const [x, z] of [[Rr - 0.8, front - 1.0], [L + 0.8, front - 1.0]]) put(seating(0.3, A), x, z);
+      put(potted(), Rr - 0.4, back + 0.5);
   }
   return items;
 }
 
 // 두 뷰 모두 전체 도면 중심을 기준으로 같은 실에 집기를 배치한다.
-export function conceptFurniture(plan, alt, concept) {
+export function conceptFurniture(plan, alt, concept, surfaces) {
   const main = plan.rooms.reduce((m, r) => r.areaM2 > m.areaM2 ? r : m);
   const room = bounds({ rooms: [main] });
   const floor = bounds(plan);
-  const items = furnish(alt.typeId, room, concept.palette, concept.tierId);
+  const items = furnish(alt.typeId, room, concept.palette, concept.tierId, surfaces);
   for (const item of items) {
     item.position.x += room.cx - floor.cx;
     item.position.z += floor.cy - room.cy;
@@ -262,7 +283,7 @@ export function conceptFurniture(plan, alt, concept) {
   return { items, room };
 }
 
-// 같은 메시의 외곽과 회전값을 평면 대체 화면과 사진 캐시 식별에 함께 쓴다.
+// 집기의 기준 치수와 방향으로 평면과 사진을 연결한다. 마감재와 소품은 배치 키를 바꾸지 않는다.
 export function fixtureBounds(plan, alt, concept) {
   return conceptFurniture(plan, alt, concept).items.map(item => {
     const box = new THREE.Box3().setFromObject(item);

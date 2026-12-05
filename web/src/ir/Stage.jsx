@@ -1,49 +1,9 @@
 // 지도 위 중앙 무대: 슬라이드 · 3D 매장 · 영상 · 사진 · 재계산 결과
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useStore, set } from '../store.js';
-import { Icon, Tag } from '../ui.jsx';
+import { Icon } from '../ui.jsx';
 import Slide, { CalcCard } from './Slides.jsx';
-import SpaceTwin, { SpacePreview } from '../space/SpaceTwin.jsx';
-import { manwon } from '@shared/model.js';
-
-function SpaceStage({ stage }) {
-  const v = useStore((s) => s.venture);
-  const [mode, setMode] = useState(null);
-  const [preset, setPreset] = useState('iso');
-  const [staticView, setStaticView] = useState(false);
-  useEffect(() => { setMode(null); setPreset('iso'); }, [stage.altId, stage.mode]);
-  useEffect(() => { setMode(null); }, [stage.conceptId]);
-  if (!v?.plan) return null;
-  const alt = v.plan.alternatives.find((a) => a.id === (stage.altId || v.plan.recommendedId)) || v.plan.alternatives[0];
-  const hasPlan = !!v.listing?.floorplan?.rooms?.length;
-  const m = hasPlan ? mode || stage.mode || 'concept' : 'concept';
-  const concept = alt.concepts.find((c) => c.id === stage.conceptId) || alt.concepts.find((c) => c.id === alt.recommendedConceptId) || alt.concepts[0];
-  const preview = '/media/gen/' + encodeURIComponent(v.id) + '/space-' + (m === 'current' ? 'current-cur' : 'concept-' + encodeURIComponent(concept.id)) + '-iso.png';
-  return (
-    <div className="stage-space">
-      <header>
-        <h4>{m === 'current' ? '현재 공간 · 3D 구조' : `${concept.name} · 3D 배치`}</h4>
-        <div className="seg-ctl">
-          {hasPlan && <button className={m === 'current' ? 'on' : ''} onClick={() => setMode('current')}>현재</button>}
-          {alt.concepts.map((c) => <button key={c.id} className={m === 'concept' && concept.id === c.id ? 'on' : ''} onClick={() => { setMode('concept'); set({ selectedConceptId: c.id, stage: { ...stage, mode: 'concept', conceptId: c.id } }); }}>{c.name}</button>)}
-        </div>
-        {!staticView && <div className="seg-ctl sm">{[['iso', '조감'], ['front', '정면'], ['inside', '내부'], ['top', '평면']].map(([k, l]) => <button key={k} className={preset === k ? 'on' : ''} onClick={() => setPreset(k)}>{l}</button>)}</div>}
-      </header>
-      {staticView
-        ? <SpacePreview key={preview} url={preview} listing={v.listing} alt={alt} concept={m === 'concept' ? concept : null} label={m === 'current' ? '현재 공간' : concept.name} />
-        : <SpaceTwin listing={v.listing} alt={alt} concept={concept} mode={m} preset={preset} onUnavailable={window.__render ? undefined : setStaticView} />}
-      <footer>
-        {m === 'concept' ? (
-          <><p>{concept.mood}</p><dl><div><dt>인테리어 비용</dt><dd className="num">{manwon(concept.interior)}</dd></div><div><dt>이 가안의 모집 목표</dt><dd className="num">{manwon(concept.target)}</dd></div><div><dt>추천 가안 대비</dt><dd className="num">{concept.deltaTarget === 0 ? '기준' : `${concept.deltaTarget > 0 ? '+' : '−'}${manwon(Math.abs(concept.deltaTarget))}`}</dd></div></dl>
-          </>
-        ) : (
-          <><p>{v.listing.floorplan ? `등록된 2D 도면(${v.listing.floorplan.source})을 벽으로 세운 구조입니다.` : '매장 면적을 기준으로 그린 직사각형 가안입니다.'}</p>
-            <Tag tone="warn">현장 상태: {v.listing.status.condition.label}</Tag></>
-        )}
-      </footer>
-    </div>
-  );
-}
+import SpaceStage from '../space/SpaceStage.jsx';
 
 function Photos() {
   const l = useStore((s) => s.venture?.listing);
