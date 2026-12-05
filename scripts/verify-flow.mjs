@@ -157,11 +157,11 @@ async function fullFlow() {
   let work = [];
   for (let i = 0; i < 40 && !work.length; i++) { await new Promise((r2) => setTimeout(r2, 5000)); work = (await must('GET', `/api/ventures/${vid}/progress`, null, ps[0].token)).work.filter((w) => w.kind === 'construction'); }
   ok('AI가 공사 일정을 공정으로 작성', work.length >= 3, work.map((w) => w.title).join(' → '));
-  const vw = (await must('GET', '/api/server-wallet/vendor' + stamp, null, admin.token)).address;
+  const vw=vendor.address, otherVendor=await member('다라업체');
   sp = await must('GET', `/api/ventures/${vid}/spends`);
   const planned = sp.spends.filter((s) => s.budgetCode === 'interior').reduce((t, s) => t + s.amount, 0);
   await must('POST', `/api/ventures/${vid}/quotes`, { amount: Math.round(planned * 0.92), days: 18, scope: '검증 견적 A — 전 공정', wallet: vw, company: '가나시공(검증)' }, vendor.token);
-  await must('POST', `/api/ventures/${vid}/quotes`, { amount: Math.round(planned * 1.05), days: 14, scope: '검증 견적 B — 전 공정', wallet: landlord, company: '다라시공(검증)' }, vendor.token);
+  await must('POST', `/api/ventures/${vid}/quotes`, { amount: Math.round(planned * 1.05), days: 14, scope: '검증 견적 B — 전 공정', wallet: otherVendor.address, company: '다라시공(검증)' }, otherVendor.token);
   const vp = await must('POST', `/api/ventures/${vid}/vendor-proposal`, {}, ps[0].token);
   const vRes = await voteAll(voters, vp.id, vp.options.find((o) => o.label.startsWith('가나')).id);
   ok('업체 견적 비교 의결 → 수취인 승인', vRes.status === 'passed', vRes.execution?.summary);

@@ -21,19 +21,22 @@ export function selectDistrict(name) {
 
 async function loadZone(lat, lng) { return api(`/api/zone?lat=${lat}&lng=${lng}&r=500`); }
 
-export async function loadVenture(id) {
-  const [venture, irRes, qa] = await Promise.all([api(`/api/ventures/${id}`), api(`/api/ventures/${id}/ir`), api(`/api/ventures/${id}/qa`)]);
-  let scenes = null;
-  if (venture.plan?.alternatives) { try { scenes = await api(`/api/ventures/${id}/scenes`); } catch { /* 자료 준비 전 */ } }
+export async function loadVenture(id,onPrimaryReady) {
+  const venture = await api('/api/ventures/'+id);
   if (get().ventureId !== id) return null;
-  set({ venture, ir: irRes.ir, irMeta: irRes, qa, scenes });
+  set({ venture });
+  onPrimaryReady?.();
+  const [irRes, qa, scenes] = await Promise.all([api('/api/ventures/'+id+'/ir'),api('/api/ventures/'+id+'/qa'),
+    venture.plan?.alternatives ? api('/api/ventures/'+id+'/scenes').catch(()=>null) : null]);
+  if (get().ventureId !== id) return null;
+  set({ ir: irRes.ir, irMeta: irRes, qa, scenes });
   return venture;
 }
 
-export async function selectVenture(id, { fly = true, tab, alternativeId = null, conceptId = null, spaceComparison = false, photoUrl = null } = {}) {
+export async function selectVenture(id, { fly = true, tab, alternativeId = null, conceptId = null, spaceComparison = false, photoUrl = null, onPrimaryReady } = {}) {
   if (get().player.open) closeIr();
   set({ ventureId: id, listingId: null, venture: null, zone: null, ir: null, qa: [], scenes: null, hud: null, stage: null, overrides: {}, selectedAltId: alternativeId, selectedConceptId: conceptId, tab: tab || 'overview' });
-  const v = await loadVenture(id);
+  const v = await loadVenture(id,onPrimaryReady);
   if (!v) return;
   set({ district: v.sigungu });
   if (spaceComparison && v.plan?.alternatives?.length) set({ stage: { type:'space', mode:'concept', altId:alternativeId, conceptId, photoUrl } });

@@ -171,8 +171,14 @@ export async function zoneLayer(lat, lng, r = 500) {
 }
 
 // 부산 전역 격자 밀도(개략 모델용) — 약 250m 격자
-let gridCache = null;
+let gridCache = null, statsCache = null, datasetStamp;
+function checkDataset() {
+  const d = q.get("SELECT fetched_at,base_date,rows FROM datasets WHERE key='sbiz_stores'");
+  const stamp = JSON.stringify(d);
+  if (stamp !== datasetStamp) { gridCache=null; statsCache=null; datasetStamp=stamp; }
+}
 export function cityGrid() {
+  checkDataset();
   if (gridCache) return gridCache;
   const cell = 0.0025;
   const rows = q.all(`SELECT CAST(lat/${cell} AS INT) gy, CAST(lng/${cell * 1.2} AS INT) gx, count(*) n,
@@ -183,6 +189,7 @@ export function cityGrid() {
 }
 
 export function districtStats() {
-  return q.all(`SELECT sigungu name, count(*) stores, sum(CASE WHEN cat_l_name='음식' THEN 1 ELSE 0 END) food,
+  checkDataset();
+  return statsCache ||= q.all(`SELECT sigungu name, count(*) stores, sum(CASE WHEN cat_l_name='음식' THEN 1 ELSE 0 END) food,
     sum(CASE WHEN cat_s_name='카페' THEN 1 ELSE 0 END) cafes FROM stores GROUP BY 1 ORDER BY stores DESC`);
 }

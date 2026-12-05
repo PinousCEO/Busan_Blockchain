@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evidenceTopics } from '../server/lib/investment-review.js';
+
 
 process.env.DB_FILE = ':memory:';
 const { q } = await import('../server/db.js');
+const { evidenceTopics, recordComparable } = await import('../server/lib/investment-review.js');
 const { callTool } = await import('../server/mcp/registry.js');
 await import('../server/mcp/review-server.js');
 const { getVentureRaw } = await import('../server/lib/ventures.js');
@@ -30,7 +31,17 @@ test('새 MCP 심사에서 출처·수요·손익분기를 대조하고 기존 �
   input.supported_daily = 0;
   await assert.rejects(submit, /손익분기/);
   input.supported_daily = 100;
+  await assert.rejects(submit, /손익분기/);
+  const original=candidate.fact_checks;
+  candidate.fact_checks=original.map(f=>({...f,claim:'주변에 마트가 있음'}));
+  await assert.rejects(submit, /고유한/);
+  candidate.fact_checks=original;
+  input.observation_id=recordComparable(getVentureRaw(id),{alternativeId:'a',planVersion:1,start:'2025-01-01',end:'2025-01-10',
+    tradingDays:10,orders:1050,cancellations:50,share:1,sourceUrl:'https://example.org/fixture',comparison:'검증용 비교 매장 집계'},'현장 담당');
+  await assert.rejects(submit,/원문 주소/);
+  input.investment_evidence[2].source=input.observation_id;
   await submit();
+  assert.equal(getVentureRaw(id).plan.review.volumeObservation.daily,100);
   assert.equal(getVentureRaw(id).plan.review.overall, 'pass');
   q.run('UPDATE ventures SET plan_version=2 WHERE id=?', id);
   await assert.rejects(submit, /다시 심사/);

@@ -28,7 +28,7 @@ export function ReviewBanner({ v }) {
   const [t, c] = OVERALL[r.overall] || [r.overall, ''];
   return (
     <div className={'rv-banner ' + c}>
-      <div className="rv-banner-head"><span className="cap mono">사업 논리 검증 · {r.round}차</span><b>{stale ? '고친 계획 재검증 대기' : t}</b></div>
+      <div className="rv-banner-head"><span className="cap mono">사업 논리 검증 · {r.round}차</span><b>{stale ? '고친 계획 재검증 대기' : r.overall==='pass' && !r.volumeObservation ? '이전 심사 · 결제 근거 재확인 필요' : t}</b></div>
       <p>{v.plan.reviewAddendum?.planVersion === r.planVersion ? v.plan.reviewAddendum.text : r.summary}</p>
       {hist.length > 1 && <ol className="rv-hist">{hist.map((h) => <li key={h.round}><span className="mono">{h.round}차</span><b className={(OVERALL[h.overall] || [])[1]}>{h.overallLabel}</b><em>추천안 {h.recommended}</em></li>)}</ol>}
       <button className="link" onClick={() => { set({ tab: 'analysis' }); setTimeout(() => document.querySelector('.rv-sheet')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); }}>검증 AI의 반박 전문 보기<Icon n="chevron" s={12} /></button>
@@ -62,7 +62,7 @@ export function ReviewDetail({ v, alt }) {
   return (
     <div className="rv">
       {v.plan.reviewAddendum?.planVersion === r.planVersion && <p className="note"><b>심사 이후 정정</b> · {v.plan.reviewAddendum.text}</p>}
-      <div className={'rv-overall ' + oc}><b>{stale ? `이전 계획(v${r.planVersion}) 기준 · ${ot}` : ot}</b><p>{v.plan.reviewAddendum?.planVersion === r.planVersion && '당시 심사 원문 · '}{r.summary}</p></div>
+      <div className={'rv-overall ' + oc}><b>{stale ? `이전 계획(v${r.planVersion}) 기준 · ${ot}` : r.overall==='pass' && !r.volumeObservation ? '이전 심사 · 결제 근거 재확인 필요' : ot}</b><p>{v.plan.reviewAddendum?.planVersion === r.planVersion && '당시 심사 원문 · '}{r.summary}</p></div>
       {hist.length > 1 && <ol className="rv-hist wide">{hist.map((h) => <li key={h.round}><span className="mono">{h.round}차 · 계획 v{h.planVersion}</span><b className={(OVERALL[h.overall] || [])[1]}>{h.overallLabel}</b><em>추천안 {h.recommended}</em><p>{h.summary}</p></li>)}</ol>}
       {!a ? <p className="note">이 사업안은 검증 뒤에 새로 들어온 안입니다.</p> : <>
         <h5>이 사업안 판정 <Verdict r={a} /></h5>

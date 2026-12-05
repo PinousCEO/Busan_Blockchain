@@ -1,6 +1,6 @@
 // 현실 실행 업무: 현장 확인 · 부지 확정 · 공사 · 채용 · 광고
 // AI가 업무를 만들고 담당자(현장 담당·업체·매니저·채용 담당)에게 배정한다. 사람이 올린 확인 결과가 다음 단계의 조건이 된다.
-import { q, now, J, P, uid, kvGet, kvSet } from '../db.js';
+import { q, now, J, P, uid, kvGet, kvSet, tx } from '../db.js';
 import { emit, runTask } from '../tasks.js';
 import { ask } from '../ai/provider.js';
 import { HOUSE_RULES } from '../ai/rules.js';
@@ -132,8 +132,12 @@ G.onDecided('interior', async (p, chosen) => {
 
 // ── 공사 ────────────────────────────────────────────────────────────────────
 export async function planConstruction(ventureId) {
-  const v = ventureView(ventureId); const { alt, concept, brief } = ctx(v);
-  if (listWork(ventureId, 'construction').length) return listWork(ventureId, 'construction');
+  const v = ventureView(ventureId);
+  if (!v?.active) throw E(409, '공사에 사용할 사업계획이 없습니다.');
+  const existing = listWork(ventureId, 'construction');
+  if (existing.length) return existing;
+  const { alt, concept, brief } = ctx(v);
+  if (v.status!=='construction' || v.plan.interiorDecided?.conceptId!==concept?.id) throw E(409,'시공 일정은 인테리어 가안 의결 후 준비합니다.');
   const quote = interiorQuote(alt.typeId, alt.assumptions.areaM2, concept.costMultiplier, concept.tierId);
   const { data } = await aiJson({ kind: 'construction', title: '공사·개업 준비 일정 작성', purpose: '선택된 인테리어 가안으로 공정을 나누고 검수와 지급 조건을 붙인다', ventureId, summary: (d) => `공정 ${d.phases?.length || 0}단계` },
     '당신은 소규모 상가 공사와 개업 준비를 관리하는 AI 창업 기획자입니다.',
@@ -141,48 +145,47 @@ export async function planConstruction(ventureId) {
 사업: ${JSON.stringify(brief)}
 공종별 견적(기획 가정): ${JSON.stringify(quote.items)}
 JSON만: {"phases":[{"name":"철거·기초 정비","days":3,"tasks":["..."],"inspection":["검수 항목"],"payment_share":0.15}],"pre_opening":["개업 전 준비 항목(장비 설치, 초도 재고 입고, 인허가, 직원 교육 등)"]}`);
-  let day = Date.now() + 3 * 86400e3; let i = 0; let allocated = 0;
-  const share = data.phases.reduce((s, x) => s + (x.payment_share || 0), 0) || 1;
-  for (const ph of data.phases) {
-    day += (ph.days || 3) * 86400e3;
-    const w = createWork({ ventureId, kind: 'construction', title: ph.name, detail: (ph.tasks || []).join(' · '), assigneeRole: 'vendor', dueAt: new Date(day).toISOString(), checklist: (ph.inspection || []).map((x) => ({ label: x })), phase: ph.name, sort: i++ });
-    F.createSpend({ ventureId, title: `공사 대금 — ${ph.name}`, budgetCode: 'interior', payeeName: '시공 업체(선정 전)', payeeWallet: null, amount: (() => { const last = ph === data.phases.at(-1); const amt = last ? quote.total - allocated : Math.round((quote.total * (ph.payment_share || 0)) / share / 10000) * 10000; allocated += amt; return amt; })(), workItemId: w.id, needsVote: false, evidence: [{ text: `공정 "${ph.name}" 검수 통과 후 지급` }] });
+  if (!Array.isArray(data?.phases) || !data.phases.length || data.phases.some(p =>
+    !p.name?.trim() || !Number.isFinite(p.payment_share) || p.payment_share <= 0 ||
+    !Number.isInteger(p.days) || p.days < 1 || p.days > 3650 || !Array.isArray(p.inspection) || !p.inspection.length)) {
+    throw E(422, '공정의 기간, 검수 항목, 지급 비율을 확인할 수 없습니다. 공사 일정을 다시 생성하세요.');
   }
-  // 장비·초도 재고·개업 준비비: 사업계획 예산대로 지출을 준비한다(큰 금액은 의결, 수취인 승인 후 집행)
-  const mk = (title, code, amount) => { if (!(amount > 0)) return; const s = F.createSpend({ ventureId, title, budgetCode: code, payeeName: '공급업체(승인 전)', payeeWallet: null, amount, evidence: [{ text: `사업계획 v${v.planVersion} 예산 항목` }] });
-    if (s.conditions.some((c) => c.type === 'proposal')) { const p = G.createProposal({ ventureId, kind: 'spend', title: `${title} 승인 — ${manwon(amount)}`, author: 'AI', body: `사업계획의 ${F.CODE_LABEL[code]} 예산 ${manwon(amount)}을 집행합니다. 수취인 지갑 승인, 현장 확인, 부지 확정 조건이 함께 확인되어야 지급됩니다.`, options: [{ id: 'yes', label: '집행 승인', cost: amount, impact: '조건 충족 시 지급' }, { id: 'no', label: '보류', cost: 0, impact: '개업 준비 지연' }], meta: { spendId: s.id } }); F.linkSpendProposal(s.id, p.id); } };
-  mk('장비·설비 구매', 'equipment', alt.assumptions.equipment); mk('초도 재고 매입', 'inventory', alt.assumptions.initialInventory); mk('인허가·개업 준비', 'opening', alt.assumptions.openingMisc);
-  (data.pre_opening || []).forEach((t, j) => createWork({ ventureId, kind: 'pre_opening', title: t, assigneeRole: 'manager', sort: 100 + j }));
-  kvSet(`construction.${ventureId}`, { plannedAt: now(), quoteTotal: quote.total, conceptId: concept.id, phases: data.phases });
-  G.post({ ventureId, authorName: 'AI', kind: 'work', body: `공사 일정을 ${data.phases.length}개 공정으로 정리했습니다. 시공 업체 견적을 받아 비교한 뒤 업체 선정 안건을 올립니다. 공정별 검수가 통과해야 대금이 지급됩니다.` });
-  return listWork(ventureId, 'construction');
+  return tx(() => {
+    const prepared = listWork(ventureId, 'construction');
+    if (prepared.length) return prepared;
+    const latest = ventureView(ventureId, {light:true});
+    if (latest.status !== 'construction' || latest.planVersion !== v.planVersion || latest.active.conceptId !== concept.id) {
+      throw E(409, '사업계획이 바뀌었습니다. 최신 가안으로 일정을 다시 준비하세요.');
+    }
+    const totalWeight = data.phases.reduce((sum, phase) => sum + phase.payment_share, 0);
+    let day = Date.now() + 3 * 86400e3;
+    let weight = 0, allocated = 0;
+    for (const [i, ph] of data.phases.entries()) {
+      day += ph.days * 86400e3;
+      weight += ph.payment_share;
+      const next = i === data.phases.length - 1 ? quote.total : Math.round(quote.total * weight / totalWeight);
+      const item = createWork({ ventureId, kind: 'construction', title: ph.name, detail: (ph.tasks || []).join(' · '),
+        assigneeRole: 'vendor', dueAt: new Date(day).toISOString(), checklist: ph.inspection.map(label => ({label})), phase: ph.name, sort: i });
+      F.createSpend({ ventureId, title: '공사 대금 — ' + ph.name, budgetCode: 'interior', payeeName: '시공 업체(선정 전)',
+        payeeWallet: null, amount: next - allocated, workItemId: item.id, needsVote: false, evidence: [{text: ph.name + ' 검수 통과 후 지급'}] });
+      allocated = next;
+    }
+    // 장비·초도 재고·개업 준비비: 사업계획 예산대로 지출을 준비한다(큰 금액은 의결, 수취인 승인 후 집행)
+    const mk = (title, code, amount) => { if (!(amount > 0)) return; const s = F.createSpend({ ventureId, title, budgetCode: code, payeeName: '공급업체(승인 전)', payeeWallet: null, amount, evidence: [{ text: `사업계획 v${v.planVersion} 예산 항목` }] });
+      if (s.conditions.some((c) => c.type === 'proposal')) { const p = G.createProposal({ ventureId, kind: 'spend', title: `${title} 승인 — ${manwon(amount)}`, author: 'AI', body: `사업계획의 ${F.CODE_LABEL[code]} 예산 ${manwon(amount)}을 집행합니다. 수취인 지갑 승인, 현장 확인, 부지 확정 조건이 함께 확인되어야 지급됩니다.`, options: [{ id: 'yes', label: '집행 승인', cost: amount, impact: '조건 충족 시 지급' }, { id: 'no', label: '보류', cost: 0, impact: '개업 준비 지연' }], meta: { spendId: s.id } }); F.linkSpendProposal(s.id, p.id); } };
+    mk('장비·설비 구매', 'equipment', alt.assumptions.equipment); mk('초도 재고 매입', 'inventory', alt.assumptions.initialInventory); mk('인허가·개업 준비', 'opening', alt.assumptions.openingMisc);
+    (data.pre_opening || []).forEach((t, j) => createWork({ ventureId, kind: 'pre_opening', title: t, assigneeRole: 'manager', sort: 100 + j }));
+    kvSet(`construction.${ventureId}`, { plannedAt: now(), quoteTotal: quote.total, conceptId: concept.id, phases: data.phases });
+    G.post({ ventureId, authorName: 'AI', kind: 'work', body: `공사 일정을 ${data.phases.length}개 공정으로 정리했습니다. 시공 업체 견적을 받아 비교한 뒤 업체 선정 안건을 올립니다. 공정별 검수가 통과해야 대금이 지급됩니다.` });
+    return listWork(ventureId, 'construction');
+  });
 }
 
-export function submitQuote(member, ventureId, { amount, days, scope, wallet, company }) {
-  if (!(amount > 0) || !wallet) throw E(400, '견적 금액과 수취 지갑이 필요합니다');
-  return addReport({ ventureId, kind: 'quote', author: member.nickname, authorRole: 'vendor', body: scope || '', data: { amount: Math.round(amount), days, wallet, company: company || member.nickname, memberId: member.id } });
-}
-export function proposeVendor(ventureId) {
-  const quotes = listReports(ventureId, 'quote');
-  if (!quotes.length) throw E(409, '받은 견적이 없습니다');
-  const plan = kvGet(`construction.${ventureId}`);
-  return G.createProposal({ ventureId, kind: 'vendor_select', title: '시공 업체를 선정해 주세요', author: 'AI', body: `견적 ${quotes.length}건을 받았습니다. 기획 견적은 ${manwon(plan?.quoteTotal)}입니다. 견적이 인테리어 예산을 넘으면 예비비 사용 안건이 따로 필요합니다.`,
-    options: quotes.map((r) => ({ id: r.id, label: r.data.company, detail: `${r.data.days || '?'}일 · ${r.body}`.slice(0, 160), cost: r.data.amount, impact: plan ? `기획 견적 대비 ${r.data.amount - plan.quoteTotal >= 0 ? '+' : '−'}${manwon(Math.abs(r.data.amount - plan.quoteTotal))}` : '' })) });
-}
-G.onDecided('vendor_select', async (p, chosen) => {
-  const r = listReports(p.ventureId, 'quote').find((x) => x.id === chosen.id);
-  F.approvePayee(p.ventureId, { name: r.data.company, wallet: r.data.wallet, role: 'vendor' }, `의결 ${p.id}`);
-  if (r.data.memberId) assignStaff(p.ventureId, r.data.memberId, 'vendor', r.data.company, 'AI');
-  const plan = kvGet(`construction.${p.ventureId}`);
-  const spends = F.listSpends(p.ventureId).filter((s) => s.budgetCode === 'interior' && s.status === 'conditions_pending');
-  const ratio = plan?.quoteTotal ? r.data.amount / plan.quoteTotal : 1;
-  for (const s of spends) q.run('UPDATE spends SET payee_name=?, payee_wallet=?, amount=? WHERE id=?', r.data.company, r.data.wallet, Math.round((s.amount * ratio) / 10000) * 10000, s.id);
-  kvSet(`construction.${p.ventureId}`, { ...plan, vendor: r.data, contractTotal: r.data.amount });
-  return { summary: `시공 업체로 ${r.data.company}(${manwon(r.data.amount)}, ${r.data.days || '?'}일)를 선정하고 공정별 지급 계획에 반영했습니다.` };
-});
+export { submitBid as submitQuote, proposeVendor } from './bids.js';
 
 export function progressReport(member, role, workItemId, { body, photos = [], takenAt, costDelta = 0, daysDelta = 0, kind = 'progress' }) {
   const w = getWork(workItemId); if (!w) throw E(404, '업무 없음');
+  if (!['progress','change'].includes(kind)) throw E(400,'공정 보고 종류를 확인하세요.');
   const id = addReport({ ventureId: w.ventureId, workItemId, kind, author: member.nickname, authorRole: role, body, photos: photos.map((p) => ({ ...p, phase: w.phase, takenAt: takenAt || now() })), takenAt, data: { phase: w.phase, costDelta, daysDelta } });
   if (w.status === 'assigned') updateWork(workItemId, { status: 'in_progress', assignee: member.nickname });
   if (kind === 'change' || costDelta || daysDelta) {
@@ -203,13 +206,23 @@ G.onDecided('budget_change', async (p) => {
 
 export function requestInspection(member, workItemId, note = '') {
   const w = getWork(workItemId); if (!w) throw E(404, '업무 없음');
+  if (w.kind!=='construction' || w.result?.inspection==='passed') throw E(409,'검수 요청이 가능한 공정을 선택하세요.');
+  if (w.status==='inspection') return w;
   addReport({ ventureId: w.ventureId, workItemId, kind: 'inspection_request', author: member.nickname, authorRole: 'vendor', body: note });
   return updateWork(workItemId, { status: 'inspection', result: { ...(w.result || {}), inspection: 'requested' } });
 }
-export async function recordInspection(member, workItemId, { passed, note = '', photos = [] }) {
+export async function recordInspection(member, workItemId, { passed, note = '', photos = [] }, role='field') {
   const w = getWork(workItemId); if (!w) throw E(404, '업무 없음');
-  addReport({ ventureId: w.ventureId, workItemId, kind: 'inspection_result', author: member.nickname, authorRole: 'field', body: note, data: { passed }, photos });
-  updateWork(workItemId, { status: passed ? 'done' : 'in_progress', result: { ...(w.result || {}), inspection: passed ? 'passed' : 'failed', inspectedBy: member.nickname, inspectedAt: now() } });
+  if (typeof passed!=='boolean' || !Array.isArray(photos)) throw E(400,'검수 결과를 통과 또는 보완 요청으로 지정하세요.');
+  if (w.kind!=='construction' || w.status!=='inspection') throw E(409,'검수가 요청된 공정만 판정할 수 있습니다.');
+  const contractor=kvGet('construction.'+w.ventureId)?.vendor?.memberId;
+  if (member.id && member.id===contractor) throw E(403,'계약 업체의 공정은 다른 현장 담당자가 검수해야 합니다.');
+  tx(()=>{
+    const reportId=addReport({ ventureId:w.ventureId,workItemId,kind:'inspection_result',author:member.nickname,authorRole:role,body:note,
+      data:{passed,inspectorId:member.id || null},photos });
+    updateWork(workItemId,{status:passed?'done':'in_progress',result:{...(w.result || {}),inspection:passed?'passed':'failed',
+      inspectionReportId:reportId,inspectedBy:member.nickname,inspectedAt:now()}});
+  });
   const executed = await autoExecute(w.ventureId);
   const all = listWork(w.ventureId, 'construction');
   if (passed && all.every((x) => x.result?.inspection === 'passed') && !kvGet(`construction.${w.ventureId}`)?.completedAt) {

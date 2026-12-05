@@ -91,17 +91,19 @@ export function recordSales(member, ventureId, { date, lines, source = 'manual',
   if (inserted) emit('ops', { ventureId });
   return result;
 }
-/** 매출 입금 확인: 카드사·PG 정산금이 사업 금고(에스크로)에 들어온 것을 체인에서 확인 */
+/** 테스트 정산: 장부의 매출에서 수수료를 차감한 금액만큼 KRWT를 금고에 발행한다. */
 export async function settleRevenue(member, ventureId, ledgerId) {
   const r = q.get(`SELECT * FROM ledger WHERE id=? AND venture_id=? AND kind='revenue'`, ledgerId, ventureId);
   if (!r) throw E(404, '매출 기록 없음');
   if (r.cash_status === 'settled') throw E(409, '이미 입금 확인된 매출입니다');
   const v = ventureView(ventureId); const fee = Math.round(r.amount * activeAlt(v).assumptions.cardFeeRate);
-  const tx = await chain.payIn(ventureId, r.amount - fee, 'revenue_in', ledgerId);
-  q.run(`UPDATE ledger SET cash_status='settled', ref=? WHERE id=?`, tx.signature, ledgerId);
-  led(ventureId, r.date, 'other', 'card_fee', '카드 수수료(정산 시 차감)', -fee, 'settled', tx.signature);
+  const receipt = await chain.payIn(ventureId, r.amount - fee, 'revenue_in', ledgerId);
+  tx(()=>{
+    const saved=q.run("UPDATE ledger SET cash_status='settled', ref=? WHERE id=? AND cash_status<>'settled'",receipt.signature,ledgerId);
+    if (saved.changes) led(ventureId,r.date,'other','card_fee','카드 수수료(정산 시 차감)',-fee,'settled',receipt.signature);
+  });
   emit('ops', { ventureId }); emit('funding', { ventureId });
-  return { settled: r.amount - fee, fee, signature: tx.signature, note: '테스트 환경: 정산 계정에서 테스트 토큰을 사업 금고로 넣어 입금을 재현' };
+  return { settled: r.amount - fee, fee, signature: receipt.signature, note: '매출 장부의 정산액만큼 테스트 KRWT를 사업 금고에 발행했습니다.' };
 }
 /** 비용 청구서 등록 → 미지급 비용. 승인된 운영 범위(월 예산 내 반복 지출)는 의결 없이, 그 밖은 의결 후 집행 */
 export function recordBill(member, ventureId, { kind, memo, amount, payeeName, payeeWallet, date = today() }) {
@@ -238,23 +240,58 @@ G.onDecided('exit', async (p, chosen) => {
 export async function liquidate(ventureId, { assetProceeds = 0, proceedsNote = '', liabilities = [] }) {
   const exit = kvGet(`exit.${ventureId}`);
   if (!exit || !['sell', 'close'].includes(exit.type)) throw E(409, '매각 또는 종료가 의결된 사업만 정산할 수 있습니다');
-  if (kvGet(`liquidation.${ventureId}`)) throw E(409, '이미 종료 정산을 실행했습니다');
-  if (assetProceeds > 0) { const tx = await chain.payIn(ventureId, Math.round(assetProceeds), 'asset_proceeds', exit.proposalId); led(ventureId, today(), 'liquidation', 'asset_sale', `자산 처분 대금: ${proceedsNote}`, assetProceeds, 'settled', tx.signature); }
-  const paid = [];
-  for (const l of liabilities) { F.approvePayee(ventureId, { name: l.name, wallet: l.wallet, role: 'creditor' }, `종료 의결 ${exit.proposalId}`); const r = await chain.payOut(ventureId, l.wallet, Math.round(l.amount), 'liability', exit.proposalId); led(ventureId, today(), 'liquidation', 'liability', `채무 지급: ${l.name}`, -l.amount, 'settled', r.signature); paid.push({ ...l, signature: r.signature }); }
-  q.run(`UPDATE spends SET status='rejected', error='사업 종료' WHERE venture_id=? AND status IN ('conditions_pending','approved')`, ventureId);
-  const st = await F.fundingState(ventureId);
-  const residual = st.vault ?? 0;
-  const pos = F.positions(ventureId);
-  let left = residual;
-  const shares = pos.map((p, i) => { const amt = i === pos.length - 1 ? left : Math.floor(residual * p.share); left -= amt; return { ...p, amount: amt }; });
-  const batch = uid('b_'); const ids = [];
-  for (const s of shares) { if (!(s.amount > 0)) continue; const id = uid('o_'); q.run(`INSERT INTO payouts(id,venture_id,kind,member_id,wallet,amount,basis,status,batch_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, id, ventureId, 'liquidation', s.memberId, s.wallet, s.amount, J({ share: s.share, residual, exit: exit.title }), 'pending', batch, now()); ids.push(id); }
-  await Promise.all(ids.map((id) => F.settlePayout(id)));
-  const result = { at: now(), exit, assetProceeds, liabilitiesPaid: paid, residual, shares: shares.map((s) => ({ nickname: s.nickname, share: s.share, amount: s.amount })) };
-  kvSet(`liquidation.${ventureId}`, result);
-  setStatus(ventureId, 'closed', exit.title);
-  G.post({ ventureId, authorName: 'AI', kind: 'settlement', body: `종료 정산: 자산 처분 ${manwon(assetProceeds)}, 채무 ${manwon(paid.reduce((s, x) => s + x.amount, 0))} 지급, 잔여 ${manwon(residual)}을 참여 비율대로 반환했습니다.` });
-  return result;
+  const completed=kvGet('liquidation.'+ventureId);
+  if (completed) return completed;
+  if (!Number.isSafeInteger(assetProceeds) || assetProceeds<0 || !Array.isArray(liabilities) ||
+    liabilities.some(l=>!Number.isSafeInteger(l.amount) || l.amount<=0 || !l.wallet || !l.name)) throw E(400,'처분 대금과 채무 명세를 확인하세요.');
+  const terms={assetProceeds,proceedsNote,liabilities:liabilities.map(l=>({name:l.name,wallet:l.wallet,amount:l.amount}))};
+  const key='liquidationPending.'+ventureId;
+  let pending=kvGet(key);
+  if (!pending) {pending={terms};kvSet(key,pending);}
+  if (J(pending.terms)!==J(terms)) throw E(409,'이미 처리 중인 종료 명세와 다릅니다.');
+  const noteReceipt=(category,memo,amount,receipt)=>tx(()=>{
+    if (!q.get('SELECT 1 FROM ledger WHERE venture_id=? AND ref=? AND category=?',ventureId,receipt.signature,category))
+      led(ventureId,today(),'liquidation',category,memo,amount,'settled',receipt.signature);
+  });
+  if (!pending.batch) {
+    if (assetProceeds) {
+      const receipt=await chain.payIn(ventureId,assetProceeds,'asset_proceeds',exit.proposalId);
+      noteReceipt('asset_sale','자산 처분 대금 · '+proceedsNote,assetProceeds,receipt);
+    }
+    const paid=[];
+    for (const [index,l] of terms.liabilities.entries()) {
+      const receipt=await chain.payOut(ventureId,l.wallet,l.amount,'liability',exit.proposalId+'/'+index);
+      noteReceipt('liability','채무 지급 · '+l.name,-l.amount,receipt);
+      F.approvePayee(ventureId,{name:l.name,wallet:l.wallet,role:'creditor'},exit.proposalId);
+      paid.push({...l,signature:receipt.signature});
+    }
+    const {vault}=await F.fundingState(ventureId);
+    if (vault==null) throw E(503,'금고 잔액 확인 후 종료 정산을 이어갑니다.');
+    pending=tx(()=>{
+      const previous=kvGet(key);
+      if (previous.batch) return previous;
+      if (q.get("SELECT 1 FROM spends WHERE venture_id=? AND status='requested'",ventureId)) throw E(409,'진행 중인 지출을 먼저 확인하세요.');
+      q.run("UPDATE spends SET status='rejected',error='사업 종료' WHERE venture_id=? AND status IN ('conditions_pending','approved')",ventureId);
+      const people=F.positions(ventureId),batch=uid('b_');let left=vault;
+      if (vault && !people.length) throw E(409,'잔여금의 수취 참여자를 확인하세요.');
+      const shares=people.map((p,i)=>{
+        const amount=i===people.length-1?left:Math.floor(vault*p.share);left-=amount;
+        if(amount) q.run("INSERT INTO payouts(id,venture_id,kind,member_id,wallet,amount,basis,status,batch_id,created_at) VALUES(?,?,'liquidation',?,?,?,?,'pending',?,?)",
+          uid('o_'),ventureId,p.memberId,p.wallet,amount,J({share:p.share,residual:vault,exit:exit.title}),batch,now());
+        return {nickname:p.nickname,share:p.share,amount};
+      });
+      const next={terms,batch,result:{at:now(),exit,assetProceeds,liabilitiesPaid:paid,residual:vault,shares}};
+      kvSet(key,next);return next;
+    });
+  }
+  const rows=q.all("SELECT id FROM payouts WHERE batch_id=? AND status<>'paid'",pending.batch);
+  const out=await Promise.all(rows.map(p=>F.settlePayout(p.id)));
+  if (out.some(p=>p.status!=='paid')) throw E(503,'잔여금 지급을 확인하고 있습니다. 같은 명세로 계속할 수 있습니다.');
+  return tx(()=>{
+    const done=kvGet('liquidation.'+ventureId);if(done)return done;
+    kvSet('liquidation.'+ventureId,pending.result);setStatus(ventureId,'closed',exit.title);
+    G.post({ventureId,authorName:'AI',kind:'settlement',body:'종료 정산 · 잔여 '+manwon(pending.result.residual)+' 반환 완료'});
+    return pending.result;
+  });
 }
 export const exitInfo = (ventureId) => ({ decision: kvGet(`exit.${ventureId}`, null), liquidation: kvGet(`liquidation.${ventureId}`, null) });

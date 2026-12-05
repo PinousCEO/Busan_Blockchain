@@ -5,6 +5,7 @@ import * as chain from '../chain/solana.js';
 import { ventureView, getVentureRaw, setStatus, setFunding, savePlan } from './ventures.js';
 import { post, notify } from './gov.js';
 import { manwon } from '../../shared/model.js';
+import { paymentEvidence, registerContract } from './contract-proof.js';
 
 try { db.exec('ALTER TABLE deposits ADD COLUMN units REAL'); } catch { /* 이미 있음 */ }
 try { db.exec('ALTER TABLE deposits ADD COLUMN tx_message TEXT'); } catch { /* 이미 있음 */ }
@@ -58,8 +59,8 @@ export function openFunding(ventureId, { minContribution, deadline, feeRate = 0 
   const v = ventureView(ventureId);
   if (!v?.active) throw E(400, '사업계획이 없습니다');
   if (!(minContribution > 0)) throw E(400, '개인 최소 참여금을 정해야 모집을 열 수 있습니다');
-  if (!deadline || new Date(deadline) <= new Date()) throw E(400, '모집 기한을 미래 날짜로 정하세요');
-  if (openRound(ventureId)) throw E(409, '이미 열린 모집이 있습니다');
+  if (!Number.isFinite(Date.parse(deadline)) || Date.parse(deadline) <= Date.now()) throw E(400, '모집 기한을 미래 날짜로 정하세요');
+  if (q.get("SELECT id FROM rounds WHERE venture_id=? AND status IN ('open','closing')", ventureId) || ['halted','closed'].includes(v.status)) throw E(409, '기존 모집의 진행 상태를 확인하세요.');
   setFunding(ventureId, { minContribution, deadline, feeRate, note: null, openedAt: now() });
   const id = uid('r_');
   q.run('INSERT INTO rounds(id,venture_id,kind,target,status,terms,created_at) VALUES(?,?,?,?,?,?,?)', id, ventureId, 'initial', v.active.target, 'open', J({ unitPrice: 1, minContribution, deadline, planVersion: v.planVersion }), now());
@@ -139,6 +140,12 @@ export async function submitDeposit(member, depositId, body) {
   if (!d || d.member_id !== member.id) throw E(404, '예치 요청을 찾을 수 없습니다');
   if (d.status === 'confirmed') return { status: 'confirmed', signature: d.signature, slot: q.get('SELECT slot FROM chain_txs WHERE signature=?', d.signature)?.slot };
   if (d.status !== 'requested' || !d.tx_message) throw E(409, '서명할 수 있는 예치 요청이 아닙니다');
+  const round = q.get('SELECT status, terms FROM rounds WHERE id=?', d.round_id);
+  if (!round || round.status !== 'open' || Date.parse(P(round.terms, {}).deadline) <= Date.now()) {
+    const seen = await chain.inspectDepositRequest(d);
+    if (seen.state === 'confirmed') return saveConfirmedDeposit(d, seen.receipt);
+    throw E(409, '종료된 모집에는 새 거래를 제출할 수 없습니다.');
+  }
   let r;
   try {
     const { txBase64, signatureBase64, signedTxBase64 } = body;
@@ -168,7 +175,7 @@ async function afterDeposit(ventureId) {
   const st = await fundingState(ventureId, { withChain: false });
   const round = openRound(ventureId);
   if (round && st.raised >= round.target) {
-    q.run(`UPDATE rounds SET status='filled', closed_at=? WHERE id=?`, now(), round.id);
+    if (!q.run("UPDATE rounds SET status='filled', closed_at=? WHERE id=? AND status='open'", now(), round.id).changes) return;
     notify(ventureId, 'participants', '모집 목표 달성', `모집 목표 ${manwon(round.target)}을 채웠습니다.`, 'funding');
     for (const fn of filledHooks) await fn(ventureId, round);
   }
@@ -183,7 +190,7 @@ export function approvePayee(ventureId, payee, by) { const list = payees(venture
 
 export const BIG_SPEND = 5_000_000; // 이 금액 이상이거나 보증금·공사 대금은 의결이 필요
 
-export function createSpend({ ventureId, title, budgetCode, payeeName, payeeWallet, amount, proposalId = null, workItemId = null, evidence = [], needsVote = null }) {
+export function createSpend({ ventureId, title, budgetCode, payeeName, payeeWallet = null, amount, proposalId = null, workItemId = null, evidence = [], needsVote = null }) {
   if (!CODE_LABEL[budgetCode]) throw E(400, '알 수 없는 예산 항목');
   const id = uid('s_');
   const requireVote = needsVote ?? (amount >= BIG_SPEND || ['deposit', 'interior', 'reserve'].includes(budgetCode));
@@ -206,7 +213,12 @@ export function checkSpend(spendId) {
   const b = budgetOf(v);
   const usedCode = sum(`SELECT sum(amount) s FROM spends WHERE venture_id=? AND budget_code=? AND status IN ('approved','requested','confirmed') AND id<>?`, s.ventureId, s.budgetCode, s.id);
   const fc = v.plan.fieldCheck;
+  if (['interior','reserve'].includes(s.budgetCode) && s.conditions.some(c=>c.type==='inspection')) {
+    const contract=kvGet('construction.'+s.ventureId);
+    s.conditions.push({type:'vendor_contract',wallet:contract?.vendor?.wallet});
+  }
   const out = s.conditions.map((c) => {
+    if (c.type==='vendor_contract') return {...c,label:'시공 업체 선정',met:!!c.wallet && c.wallet===s.payeeWallet};
     if (c.type === 'budget') { const left = (b.codes[s.budgetCode] || 0) - usedCode; return { ...c, label: `승인 예산 범위(${CODE_LABEL[s.budgetCode]} 잔여 ${manwon(left)})`, met: s.amount <= left }; }
     if (c.type === 'payee') { const ok = !!s.payeeWallet && payees(s.ventureId).some((p) => p.wallet === s.payeeWallet); return { ...c, label: '승인된 수취인', met: ok, detail: ok ? s.payeeName : '수취인 지갑이 승인 목록에 없음' }; }
     if (c.type === 'field_check') return { ...c, label: '현장 확인 통과', met: fc?.status === 'passed', detail: fc ? `현장 확인 ${fc.status === 'passed' ? '통과' : fc.status === 'failed' ? '실패' : '진행 중'}` : '현장 확인 전' };
@@ -224,74 +236,157 @@ export const listSpends = (ventureId) => q.all('SELECT id FROM spends WHERE vent
 export async function executeSpend(spendId, by = 'AI') {
   const s = checkSpend(spendId);
   if (s.status === 'confirmed') throw E(409, '이미 집행된 지출입니다');
-  const unmet = s.conditions.filter((c) => !c.met);
-  if (unmet.length) throw E(409, '집행 조건 미충족: ' + unmet.map((c) => c.label).join(', '));
-  if (getVentureRaw(s.ventureId).status === 'halted') throw E(409, '중단된 사업은 집행할 수 없습니다');
-  q.run(`UPDATE spends SET status='requested' WHERE id=?`, spendId);
-  emit('funding', { ventureId: s.ventureId });
+  if (['rejected','cancelled'].includes(s.status) || !(s.amount > 0)) throw E(409, '취소된 지출입니다.');
+  const hasSigned=!!(q.get("SELECT 1 FROM outgoing_transfers WHERE venture_id=? AND kind='spend' AND ref_id=?",s.ventureId,spendId)
+    || q.get("SELECT 1 FROM chain_txs WHERE venture_id=? AND kind='spend' AND ref_id=? AND status='confirmed'",s.ventureId,spendId));
+  if (!hasSigned) {
+    const unmet=s.conditions.filter(c=>!c.met);
+    if (unmet.length) throw E(409,'집행 조건 미충족: '+unmet.map(c=>c.label).join(', '));
+    if (['halted','closed'].includes(getVentureRaw(s.ventureId).status)) throw E(409,'중단된 사업은 집행할 수 없습니다');
+  }
+  q.run("UPDATE spends SET status='requested' WHERE id=? AND status<>'confirmed'",spendId);
+  emit('funding',{ventureId:s.ventureId});
   try {
-    const r = await chain.payOut(s.ventureId, s.payeeWallet, s.amount, 'spend', spendId);
-    q.run(`UPDATE spends SET status='confirmed', signature=?, executed_at=?, error=NULL WHERE id=?`, r.signature, now(), spendId);
+    let r;
+    if (hasSigned) {
+      const saved=q.get('SELECT contract_hash AS h,inspection_hash AS i FROM payment_proofs WHERE spend_id=?',spendId);
+      r=await chain.resumeSignedSpend(s.ventureId,s.payeeWallet,s.amount,spendId,saved || {});
+    } else {
+      const proof=paymentEvidence(s);
+      if (proof) await registerContract(s.ventureId);
+      r=await chain.payOut(s.ventureId,s.payeeWallet,s.amount,'spend',spendId,proof || {});
+    }
+    tx(() => {
+      if (!q.run("UPDATE spends SET status='confirmed', signature=?, executed_at=?, error=NULL WHERE id=? AND status<>'confirmed'", r.signature, now(), spendId).changes) return;
     q.run(`INSERT INTO ledger(id,venture_id,date,kind,category,memo,amount,cash_status,ref,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, uid('l_'), s.ventureId, now().slice(0, 10), SETUP_CODES.includes(s.budgetCode) ? 'capex' : s.budgetCode === 'wage' ? 'wage' : s.budgetCode === 'rent' ? 'rent' : s.budgetCode === 'ad' ? 'ad' : s.budgetCode === 'utility' ? 'utility' : s.budgetCode === 'restock' ? 'cogs' : 'other', s.budgetCode, s.title, -s.amount, 'settled', spendId, now());
     post({ ventureId: s.ventureId, authorName: 'AI', kind: 'spend', body: `지출 집행: ${s.title} — ${s.payeeName}에게 ${manwon(s.amount)} (${CODE_LABEL[s.budgetCode]})`, meta: { spendId, signature: r.signature } });
+    });
     emit('funding', { ventureId: s.ventureId });
     return checkSpend(spendId);
   } catch (e) {
-    q.run(`UPDATE spends SET status='failed', error=? WHERE id=?`, e.message, spendId);
+    const intent=q.get("SELECT 1 FROM outgoing_transfers WHERE venture_id=? AND kind='spend' AND ref_id=?",s.ventureId,spendId);
+    const inspected=q.get('SELECT 1 FROM payment_proofs WHERE spend_id=?',spendId);
+    q.run("UPDATE spends SET status=?, error=? WHERE id=? AND status<>'confirmed'",intent || inspected?'requested':'failed',e.message,spendId);
     emit('funding', { ventureId: s.ventureId });
     throw E(500, '집행 실패: ' + e.message);
   }
 }
 
 // ── 환급·반환·분배 공통 ─────────────────────────────────────────────────────
-async function payBatch(ventureId, kind, items, basisOf) {
-  const batch = uid('b_');
-  const out = [];
+function queueBatch(ventureId, kind, items, basisOf, batch) {
   for (const it of items) {
     if (!(it.amount > 0)) continue;
-    const id = uid('o_');
-    q.run(`INSERT INTO payouts(id,venture_id,kind,member_id,wallet,amount,basis,status,batch_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, id, ventureId, kind, it.memberId, it.wallet, it.amount, J(basisOf(it)), 'pending', batch, now());
-    out.push(id);
+    q.run(`INSERT INTO payouts(id,venture_id,kind,member_id,wallet,amount,basis,status,batch_id,created_at)
+      VALUES(?,?,?,?,?,?,?,'pending',?,?)`, uid('o_'), ventureId, kind, it.memberId, it.wallet, it.amount, J(basisOf(it)), batch, now());
   }
-  emit('funding', { ventureId });
-  await Promise.all(out.map((id) => settlePayout(id)));
-  return { batch, payouts: q.all('SELECT * FROM payouts WHERE batch_id=?', batch) };
+}
+async function completeBatch(batch) {
+  const list = () => q.all('SELECT * FROM payouts WHERE batch_id=?', batch);
+  await Promise.all(list().filter(p => p.status !== 'paid').map(p => settlePayout(p.id)));
+  return { batch, payouts:list() };
 }
 export async function settlePayout(id) {
   const p = q.get('SELECT * FROM payouts WHERE id=?', id);
   if (!p || p.status === 'paid') return p;
   try {
     const r = await chain.payOut(p.venture_id, p.wallet, p.amount, p.kind, id);
-    q.run(`UPDATE payouts SET status='paid', signature=?, paid_at=?, error=NULL WHERE id=?`, r.signature, now(), id);
-  } catch (e) { q.run(`UPDATE payouts SET status='failed', error=? WHERE id=?`, e.message, id); }
-  emit('funding', { ventureId: p.venture_id });
+    tx(() => {
+      q.run("UPDATE payouts SET status='paid', signature=?, paid_at=?, error=NULL WHERE id=? AND status<>'paid'", r.signature, now(), id);
+      const dep = P(p.basis)?.depositId;
+      if (dep && ['refund','withdrawal'].includes(p.kind))
+        q.run('UPDATE deposits SET status=? WHERE id=? AND venture_id=?', p.kind === 'refund' ? 'refunded' : 'withdrawn', dep, p.venture_id);
+    });
+  } catch (e) { q.run("UPDATE payouts SET status='failed', error=? WHERE id=? AND status<>'paid'", e.message, id); }
+  emit('funding', { ventureId:p.venture_id });
   return q.get('SELECT * FROM payouts WHERE id=?', id);
 }
 export const listPayouts = (ventureId) => q.all('SELECT p.*, m.nickname FROM payouts p LEFT JOIN members m ON m.id=p.member_id WHERE p.venture_id=? ORDER BY p.created_at DESC', ventureId).map((p) => ({ ...p, basis: P(p.basis), explorer: p.signature ? chain.explorerUrl(p.signature) : null }));
 
 /** 현장 전제 실패 등으로 사업 중단 → 미집행이면 전액, 일부 집행했으면 남은 금액을 비율대로 반환 */
 export async function haltAndRefund(ventureId, { reason, evidence = [] }) {
-  const st = await fundingState(ventureId);
-  const obligations = st.committed; // 구속력 있는 지급 의무(승인·요청 상태 지출)
-  const full = st.spent === 0 && obligations === 0;
-  setStatus(ventureId, 'halted', reason);
-  q.run(`UPDATE rounds SET status='cancelled', closed_at=? WHERE venture_id=? AND status='open'`, now(), ventureId);
-  q.run(`UPDATE spends SET status='rejected', error='사업 중단' WHERE venture_id=? AND status IN ('conditions_pending')`, ventureId);
-  const deps = q.all(`SELECT * FROM deposits WHERE venture_id=? AND status='confirmed'`, ventureId);
-  const total = deps.reduce((s, d) => s + d.amount, 0);
-  const pool = full ? total : Math.max(0, (st.vault ?? 0) - obligations);
-  let left = pool;
-  const items = deps.map((d, i) => { const amt = full ? d.amount : i === deps.length - 1 ? left : Math.floor((pool * d.amount) / total); left -= amt; return { memberId: d.member_id, wallet: d.wallet, amount: amt, deposit: d }; });
-  const halt = { at: now(), reason, evidence, spent: st.spent, obligations, fullRefund: full, refundTotal: items.reduce((s, x) => s + x.amount, 0), note: full ? '자금을 쓰지 않았고 구속력 있는 지급 의무도 없어 예치금 전액을 반환합니다.' : '이미 집행했거나 지급 의무가 있는 금액을 뺀 잔액을 예치 비율대로 반환합니다.' };
-  kvSet(`halt.${ventureId}`, halt);
-  post({ ventureId, authorName: 'AI', kind: 'halt', body: `사업 중단: ${reason}. ${halt.note}` });
-  notify(ventureId, 'participants', '사업 중단 및 환급', `${reason} — 반환 대상 ${manwon(halt.refundTotal)}`, 'halt');
-  const r = await payBatch(ventureId, 'refund', items, (it) => ({ reason, depositId: it.deposit.id, deposited: it.deposit.amount, full }));
-  for (const payout of r.payouts) {
-    if (payout.status === 'paid') q.run("UPDATE deposits SET status='refunded' WHERE id=? AND venture_id=?", P(payout.basis).depositId, ventureId);
+  const previous = haltInfo(ventureId);
+  if (previous) {
+    const batch = previous.batch || q.get("SELECT batch_id FROM payouts WHERE venture_id=? AND kind='refund' LIMIT 1", ventureId)?.batch_id;
+    return { ...previous, payouts:batch ? (await completeBatch(batch)).payouts : [] };
   }
-  emit('venture', { ventureId });
-  return { ...halt, payouts: r.payouts };
+  const st = await fundingState(ventureId, {withChain:false});
+  let vault = null;
+  if (q.get("SELECT 1 FROM spends WHERE venture_id=? AND status='requested'",ventureId))
+    throw E(409,'처리 중인 지출의 거래를 확인한 후 환급액을 정합니다.');
+  if (st.spent || st.committed) {
+    vault = (await fundingState(ventureId)).vault;
+    if (vault == null) throw E(503, '금고 잔액 확인 후 환급액을 계산할 수 있습니다.');
+  }
+  const halt = tx(() => {
+    const existing = haltInfo(ventureId);
+    if (existing) return existing;
+    const obligations = sum("SELECT sum(amount) s FROM spends WHERE venture_id=? AND status IN ('approved','requested')", ventureId);
+    const spent = sum("SELECT sum(amount) s FROM spends WHERE venture_id=? AND status='confirmed'", ventureId);
+    if (spent !== st.spent || obligations !== st.committed) throw E(409, '집행 내역이 바뀌었습니다. 환급액을 다시 확인하세요.');
+    const deps = q.all("SELECT * FROM deposits WHERE venture_id=? AND status='confirmed' ORDER BY rowid", ventureId);
+    const total = deps.reduce((s,d) => s+d.amount, 0), full = !spent && !obligations;
+    const pool = full ? total : Math.min(total, Math.max(0, vault-obligations));
+    let left = pool;
+    const items = deps.map((d,i) => {
+      const amount = full ? d.amount : i === deps.length-1 ? left : Math.floor(pool*d.amount/total);
+      left -= amount;
+      return {memberId:d.member_id,wallet:d.wallet,amount,deposit:d};
+    });
+    const batch = uid('b_');
+    const info = {at:now(), reason, evidence, spent, obligations, fullRefund:full, refundTotal:pool, batch,
+      note:full ? '미집행 예치금 전액을 반환합니다.' : '집행액과 지급 의무를 제외한 원금을 참여 비율대로 반환합니다.'};
+    kvSet('halt.'+ventureId,info);
+    setStatus(ventureId,'halted',reason);
+    q.run("UPDATE rounds SET status='cancelled',closed_at=? WHERE venture_id=? AND status IN ('open','closing')", now(),ventureId);
+    q.run("UPDATE spends SET status='rejected',error='사업 중단' WHERE venture_id=? AND status='conditions_pending'",ventureId);
+    queueBatch(ventureId,'refund',items,it=>({reason,depositId:it.deposit.id,deposited:it.deposit.amount,full}),batch);
+    post({ventureId,authorName:'AI',kind:'halt',body:'사업 중단 · '+reason+'. '+info.note});
+    notify(ventureId,'participants','사업 중단 및 환급',reason+' · '+manwon(pool),'halt');
+    return info;
+  });
+  const result = await completeBatch(halt.batch);
+  emit('venture', {ventureId});
+  return {...halt,payouts:result.payouts};
+}
+
+// Stop new signatures, then reconcile previously issued requests before deciding the round.
+export async function sweepFundingDeadlines() {
+  const rounds = q.all("SELECT * FROM rounds WHERE kind='initial' AND status IN ('open','closing')");
+  for (const round of rounds.filter(r => Date.parse(P(r.terms, {}).deadline) <= Date.now())) {
+    q.run("UPDATE rounds SET status='closing' WHERE id=? AND status='open'", round.id);
+    let pending = false;
+    for (const d of q.all("SELECT * FROM deposits WHERE venture_id=? AND (round_id=? OR round_id IS NULL) AND status='requested'",round.venture_id, round.id)) {
+      if (!d.tx_message && !d.prepared_tx && !d.signature) {
+        q.run("UPDATE deposits SET status='failed',error='모집 마감' WHERE id=? AND status='requested'",d.id);
+        continue;
+      }
+      try {
+        const seen = await chain.inspectDepositRequest(d);
+        if (seen.state === 'confirmed') await saveConfirmedDeposit(d,seen.receipt);
+        else if (seen.state === 'expired') q.run("UPDATE deposits SET status='failed',error='서명 기한 만료' WHERE id=? AND status='requested'",d.id);
+        else pending = true;
+      } catch { pending = true; }
+    }
+    if (pending || q.get('SELECT status FROM rounds WHERE id=?',round.id)?.status !== 'closing') continue;
+    const st = await fundingState(round.venture_id,{withChain:false});
+    if (st.raised >= round.target) {
+      if (q.run("UPDATE rounds SET status='filled',closed_at=? WHERE id=? AND status='closing'",now(),round.id).changes) {
+        notify(round.venture_id,'participants','모집 목표 달성',manwon(st.raised),'funding');
+        for (const fn of filledHooks) await fn(round.venture_id,round);
+      }
+    } else await haltAndRefund(round.venture_id,{reason:'최초 모집 기한 내 목표 금액 미달'});
+  }
+}
+export async function resumeRefunds() {
+  for (const s of q.all("SELECT id FROM spends WHERE status='requested' OR (status='failed' AND id IN (SELECT spend_id FROM payment_proofs))")) {
+    try { await executeSpend(s.id); } catch { /* the spend retains its receipt or reason */ }
+  }
+  for (const p of q.all("SELECT id FROM payouts WHERE status IN ('pending','failed') AND kind IN ('refund','withdrawal','surplus_return')"))
+    await settlePayout(p.id);
+  for (const row of q.all("SELECT key,value FROM kv WHERE key LIKE 'openingPending.%'")) {
+    const id=row.key.slice('openingPending.'.length);
+    if (!openingInfo(id)) await finishOpening(id, P(row.value));
+  }
 }
 export const haltInfo = (ventureId) => kvGet(`halt.${ventureId}`, null);
 
@@ -307,7 +402,11 @@ export async function openingSettlement(ventureId, { execute = false } = {}) {
   const unpaidCommitted = st.committed;
   // 초기 운영자금은 계획 금액에서 이미 지급한 운영비를 뺀 만큼만 남긴다(같은 돈을 두 번 빼지 않는다)
   const opexStillNeeded = Math.max(0, b.opex - paidOpex);
-  const vault = st.vault ?? 0;
+  if (execute && openingInfo(ventureId)) return openingInfo(ventureId);
+  const pending = kvGet('openingPending.'+ventureId);
+  if (execute && pending) return finishOpening(ventureId,pending);
+  if (st.vault == null) throw E(503, '금고 잔액을 확인한 뒤 개업 정산을 다시 시도하세요.');
+  const vault = st.vault;
   const surplus = Math.max(0, vault - unpaidCommitted - opexStillNeeded);
   const pos = positions(ventureId);
   let left = surplus;
@@ -315,14 +414,31 @@ export async function openingSettlement(ventureId, { execute = false } = {}) {
   const calc = { at: now(), planned: { setup: b.setup, opex: b.opex, reserve: b.reserve, target: b.target }, raised: st.raised, actualSetup, paidOpex, paidTotal, unpaidCommitted, opexStillNeeded, vault, surplus,
     formula: '반환 가능 초과 자본 = 에스크로 잔액 − 확정 미지급 비용 − 아직 필요한 초기 운영자금(계획 운영자금 − 이미 지급한 운영비)', shares };
   if (!execute) return calc;
-  if (kvGet(`opening.${ventureId}`)) throw E(409, '개업 정산은 이미 실행되었습니다');
-  kvSet(`opening.${ventureId}`, calc);
-  if (surplus > 0) {
-    await payBatch(ventureId, 'surplus_return', shares, (it) => ({ reason: '개업 후 초과 자본 반환', share: it.share, surplus, note: '영업 수익이 아닌 자본 반환. 참여자 사이의 상대 비율은 그대로 유지된다.' }));
-    post({ ventureId, authorName: 'AI', kind: 'settlement', body: `개업 정산: 실제 설립비 ${manwon(actualSetup)}, 남는 자본 ${manwon(surplus)}을 참여 비율대로 반환했습니다(영업 수익과 구분).` });
-    notify(ventureId, 'participants', '초과 자본 반환', `개업 후 남는 자본 ${manwon(surplus)}을 참여 비율대로 돌려드립니다.`, 'settlement');
-  }
-  return calc;
+  const staged = tx(() => {
+    const prior = kvGet('openingPending.'+ventureId);
+    if (prior) return prior;
+    const batch = uid('b_');
+    queueBatch(ventureId,'surplus_return',shares,it=>({share:it.share,surplus,reason:'개업 후 초과 자본 반환'}),batch);
+    const saved = {calc,batch};
+    kvSet('openingPending.'+ventureId,saved);
+    return saved;
+  });
+  return finishOpening(ventureId,staged);
+}
+async function finishOpening(ventureId, {calc,batch}) {
+  const {payouts} = await completeBatch(batch);
+  if (payouts.some(p=>p.status!=='paid')) throw E(503,'초과 자본 반환 확인을 기다립니다. 같은 정산을 이어서 처리할 수 있습니다.');
+  return tx(() => {
+    const existing = openingInfo(ventureId);
+    if (existing) return existing;
+    kvSet('opening.'+ventureId,calc);
+    q.run('DELETE FROM kv WHERE key=?','openingPending.'+ventureId);
+    if (calc.surplus) {
+      post({ventureId,authorName:'AI',kind:'settlement',body:'개업 정산 · 초과 자본 '+manwon(calc.surplus)+' 반환 완료'});
+      notify(ventureId,'participants','초과 자본 반환',manwon(calc.surplus),'settlement');
+    }
+    return calc;
+  });
 }
 export const openingInfo = (ventureId) => kvGet(`opening.${ventureId}`, null);
 
@@ -333,7 +449,7 @@ export async function distributable(ventureId) {
   const l = (where) => sum(`SELECT sum(amount) s FROM ledger WHERE venture_id=? AND ${where}`, ventureId);
   const revenueSettled = l(`kind='revenue' AND cash_status='settled'`);
   const revenueReceivable = l(`kind='revenue' AND cash_status='receivable'`);
-  const opCostsPaid = -l(`kind IN ('cogs','rent','wage','utility','ad','other') AND cash_status='settled' AND date >= coalesce((SELECT min(date) FROM ledger WHERE venture_id='${ventureId}' AND kind='revenue'), '9999')`);
+  const opCostsPaid = -sum("SELECT sum(amount) s FROM ledger WHERE venture_id=? AND kind IN ('cogs','rent','wage','utility','ad','other') AND cash_status='settled' AND date >= coalesce((SELECT min(date) FROM ledger WHERE venture_id=? AND kind='revenue'),'9999')",ventureId,ventureId);
   const payables = -l(`cash_status='payable'`) + st.committed;
   const v = ventureView(ventureId);
   const alt = v.plan.alternatives.find((a) => a.id === v.active.alternativeId);
@@ -345,14 +461,34 @@ export async function distributable(ventureId) {
     formula: '분배 가능 현금 = min(에스크로 잔액 − 지급 예정 비용 − 운영 여유자금, 확정 입금 매출 − 지급한 운영비 − 이미 분배한 금액)' };
 }
 export async function distribute(ventureId) {
-  const d = await distributable(ventureId);
-  if (!(d.amount > 0)) throw E(409, '분배 가능한 확정 현금이 없습니다');
-  const pos = positions(ventureId);
-  let left = d.amount;
-  const items = pos.map((p, i) => { const amt = i === pos.length - 1 ? left : Math.floor(d.amount * p.share); left -= amt; return { ...p, amount: amt }; });
-  const r = await payBatch(ventureId, 'distribution', items, (it) => ({ share: it.share, pool: d.amount, basis: d.formula, date: now().slice(0, 10) }));
-  post({ ventureId, authorName: 'AI', kind: 'settlement', body: `분배: 확정된 분배 가능 현금 ${manwon(d.amount)}을 참여 비율대로 지급했습니다.` });
-  return { ...d, payouts: r.payouts };
+  const key='distributionPending.'+ventureId;
+  let pending=kvGet(key);
+  if (!pending) {
+    const d=await distributable(ventureId);
+    pending=tx(()=>{
+      const existing=kvGet(key);
+      if (existing) return existing;
+      const paid=sum("SELECT sum(amount) s FROM payouts WHERE venture_id=? AND kind='distribution' AND status='paid'",ventureId);
+      if (paid!==d.alreadyDistributed || !d.amount) throw E(409,'분배 가능 금액을 다시 확인하세요.');
+      const people=positions(ventureId);
+      if (!people.length) throw E(409,'분배할 참여자가 없습니다.');
+      let left=d.amount;
+      const items=people.map((p,i)=>{
+        const amount=i===people.length-1?left:Math.floor(d.amount*p.share);left-=amount;return {...p,amount};
+      });
+      const batch=uid('b_');
+      queueBatch(ventureId,'distribution',items,it=>({share:it.share,pool:d.amount,basis:d.formula,date:now().slice(0,10)}),batch);
+      const value={d,batch};kvSet(key,value);return value;
+    });
+  }
+  const {payouts}=await completeBatch(pending.batch);
+  if (payouts.some(p=>p.status!=='paid')) throw E(503,'지급을 확인하고 있습니다. 같은 분배를 다시 열 수 있습니다.');
+  tx(()=>{
+    if (kvGet(key)?.batch!==pending.batch) return;
+    q.run('DELETE FROM kv WHERE key=?',key);
+    post({ventureId,authorName:'AI',kind:'settlement',body:'분배 가능 현금 '+manwon(pending.d.amount)+'을 참여 비율대로 지급했습니다.'});
+  });
+  return {...pending.d,payouts};
 }
 
 // ── 계획 변경과 재동의·철회 ─────────────────────────────────────────────────
@@ -374,17 +510,18 @@ export async function decideConsent(member, changeId, decision) {
   if (!c || !k) throw E(404, '재동의 대상이 아닙니다');
   if (c.status !== 'consent_open' || k.decision !== 'pending') throw E(409, '이미 결정했거나 기간이 끝났습니다');
   if (!['agree', 'withdraw'].includes(decision)) throw E(400, '결정 값이 올바르지 않습니다');
-  q.run('UPDATE consents SET decision=?, decided_at=? WHERE id=?', decision, now(), k.id);
-  let payouts = null;
-  if (decision === 'withdraw') {
-    // 철회 금액은 모집액 집계에서 즉시 빠지고(중복 계산 방지) 체인에서 돌려준다
-    const deps = q.all(`SELECT * FROM deposits WHERE venture_id=? AND member_id=? AND status='confirmed'`, c.venture_id, member.id);
-    for (const d of deps) q.run(`UPDATE deposits SET status='withdraw_pending' WHERE id=?`, d.id);
-    const r = await payBatch(c.venture_id, 'withdrawal', deps.map((d) => ({ memberId: member.id, wallet: d.wallet, amount: d.amount, deposit: d })), (it) => ({ changeId, reason: c.reason, depositId: it.deposit.id }));
-    for (const d of deps) { const ok = r.payouts.some((p) => p.wallet === d.wallet && p.status === 'paid'); if (ok) q.run(`UPDATE deposits SET status='withdrawn' WHERE id=?`, d.id); }
-    payouts = r.payouts;
-    post({ ventureId: c.venture_id, authorName: 'AI', kind: 'change', body: `${member.nickname} 님이 변경된 조건에 동의하지 않아 예치금을 철회했습니다.` });
-  }
+  const batch=tx(()=>{
+    q.run('UPDATE consents SET decision=?, decided_at=? WHERE id=?',decision,now(),k.id);
+    if (decision!=='withdraw') return null;
+    const deps=q.all("SELECT * FROM deposits WHERE venture_id=? AND member_id=? AND status='confirmed'",c.venture_id,member.id);
+    const batch=uid('b_');
+    queueBatch(c.venture_id,'withdrawal',deps.map(d=>({memberId:member.id,wallet:d.wallet,amount:d.amount,deposit:d})),
+      it=>({changeId,reason:c.reason,depositId:it.deposit.id}),batch);
+    for(const d of deps) q.run("UPDATE deposits SET status='withdraw_pending' WHERE id=?",d.id);
+    post({ventureId:c.venture_id,authorName:'AI',kind:'change',body:member.nickname+' 님의 철회를 접수했습니다.'});
+    return batch;
+  });
+  const payouts=batch?(await completeBatch(batch)).payouts:null;
   await finishPlanChangeIfDone(changeId);
   emit('funding', { ventureId: c.venture_id }); emit('venture', { ventureId: c.venture_id });
   return { decision, payouts };

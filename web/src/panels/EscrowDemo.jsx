@@ -42,7 +42,7 @@ function Sandbox({ events, setEvents, totals, target, count }) {
     <form onSubmit={deposit}>
       <label>참여 지갑<select value={index} onChange={e => setIndex(Number(e.target.value))}>{Array.from({length: count}, (_, i) => <option key={i} value={i}>{walletName(i)}</option>)}</select></label>
       <label>금액 (KRWT)<input inputMode="numeric" value={input} placeholder="예: 1,000,000" onChange={e => { setInput(e.target.value); setError(''); }} aria-invalid={!!error} aria-describedby={error ? 'escrow-input-error' : undefined} /></label>
-      <button className="ed-primary" disabled={done || totals.balance >= target}>모의 예치</button>
+      <button className="ed-primary" disabled={done || totals.balance >= target}>계산에 반영</button>
     </form>
     {error && <p role="alert" id="escrow-input-error">{error}</p>}
     <div className="ed-minor"><button disabled={!totals.balance || done} onClick={() => {
@@ -76,20 +76,20 @@ function EscrowDialog({ v, close }) {
   const alt = v.plan.alternatives.find(a => a.id === v.active.alternativeId);
   const concept = alt?.concepts?.find(c => c.id === v.active.conceptId);
   const title = !last ? '빈 금고에서 시작' : last.kind === 'deposit' ? walletName(last.participant) + ' 예치' :
-    replay ? walletName(last.participant) + ' 원금 환급' : '모의 지갑에 전액 환급';
+    replay ? walletName(last.participant) + ' 원금 환급' : '전액 환급 계산 완료';
   return <dialog ref={dialog} className="escrow-dialog" aria-labelledby="ed-title" onClose={close}>
-    <header className="ed-head"><div><p>{concept?.name || v.name} · 계획 v{v.planVersion}</p><h2 id="ed-title">모의 투자 금고</h2></div>
-      <button className="ed-close" aria-label="모의 투자 닫기" onClick={() => dialog.current.close()}><Icon n="close" s={18}/></button></header>
-    <div className="ed-tabs" aria-label="모의 투자 방식">
+    <header className="ed-head"><div><p>{concept?.name || v.name} · 계획 v{v.planVersion}</p><h2 id="ed-title">사업 금고</h2></div>
+      <button className="ed-close" aria-label="사업 금고 닫기" onClick={() => dialog.current.close()}><Icon n="close" s={18}/></button></header>
+    <div className="ed-tabs" role="group" aria-label="사업 금고 보기">
       <button aria-pressed={mode === 'record'} disabled={!record && lookup.state !== 'loading'} onClick={() => setChoice('record')}>원장 거래 따라보기</button>
-      <button aria-pressed={mode === 'custom'} onClick={() => setChoice('custom')}>직접 모의 투자</button>
+      <button aria-pressed={mode === 'custom'} onClick={() => setChoice('custom')}>예치금 계산</button>
     </div>
     {lookup.state === 'error' && <p className="ed-message" role="status">원장 기록을 불러오지 못했습니다. <button onClick={() => { setLookup({state:'loading', record:null}); setRetry(r => r + 1); }}>다시 조회</button></p>}
     {lookup.state === 'ready' && !record && <p className="ed-message">이 가안의 검증된 거래 기록이 아직 없습니다.</p>}
     {mode === 'record' && !replay ? <p className="ed-message" role="status">원장 거래를 불러오는 중…</p> : <>
       <div className="ed-grid">
         <div className="ed-main"><div className="ed-balance">
-          <span className="ed-ledger">{replay ? (record.cluster === 'devnet' ? 'Solana Devnet' : '로컬 Solana') + ' · 검증 기록 재생' : '모의 계산 · 지갑 서명 없음'}</span>
+          <span className="ed-ledger">{replay ? (record.cluster === 'devnet' ? 'Solana Devnet' : '로컬 Solana') + ' · 테스트 KRWT 거래 기록' : '브라우저 계산 · 지갑 서명 없음'}</span>
           <h3>금고 잔액</h3><strong data-testid="escrow-balance">{number(balance)} <small>KRWT</small></strong>
           <div className="ed-fill" role="meter" aria-label="목표 대비 보관액" aria-valuemin={0} aria-valuemax={target} aria-valuenow={balance} aria-valuetext={percent(balance,target)}>{totals.positions.map((p,i) => <i key={i} style={{width: (100 * p.held / target) + '%',backgroundColor:theme[i % theme.length]}}/>)}</div>
           <div className="ed-target"><span>모집 목표 {number(target)}</span><b>{percent(balance, target)}</b></div>
@@ -103,7 +103,7 @@ function EscrowDialog({ v, close }) {
           {replay ? <div className="ed-action">
             <p className="ed-step">거래 {cursor + 1} / {record.transfers.length + 1}</p><h3>{title}</h3>
             <p className="ed-state">{!last ? '사업 전용 KRWT 계좌를 원장에 개설했습니다.' : last.kind === 'deposit' ?
-              '참여자가 지갑으로 서명해 사업 금고에 보냈습니다.' : '현장 계약이 불가능하다는 모의 조건에서 미집행 원금을 돌려줬습니다.'}</p>
+              '참여자가 지갑으로 서명해 사업 금고에 보냈습니다.' : '계약이 무산된 경우를 시연해 각 지갑에 미집행 원금을 돌려줬습니다.'}</p>
             {last && <dl className="ed-change"><div><dt>이번 {last.kind === 'deposit' ? '예치' : '환급'}</dt><dd>{number(last.amount)} KRWT</dd></div>
               <div><dt>금고 잔액</dt><dd>{number(last.vaultBefore)} → {number(last.vaultAfter)}</dd></div>
               <div><dt>참여자 지갑 잔액</dt><dd>{number(last.walletBefore)} → {number(last.walletAfter)}</dd></div></dl>}
@@ -119,7 +119,7 @@ function EscrowDialog({ v, close }) {
   </dialog>;
 }
 
-export default function EscrowDemo({ v }) {
+export default function EscrowDemo({ v, onClose }) {
   const [open, setOpen] = useState(() => location.hash === '#escrow' && new URLSearchParams(location.search).get('venture') === v.id);
   if (!v.active?.target) return null;
   function toggle(show) {
@@ -128,8 +128,9 @@ export default function EscrowDemo({ v }) {
     else if (url.hash === '#escrow') url.hash = '';
     history.replaceState(history.state,'',url);
     setOpen(show);
+    if (!show) onClose?.();
   }
-  return <><section className="ed-entry"><div><h3>모의 투자 금고</h3><p>세 지갑의 예치금이 모이고, 각 지갑으로 돌아가는 과정을 봅니다.</p></div>
-    <button onClick={() => toggle(true)}>모의 투자 열기 <Icon n="chevron" s={15}/></button></section>
+  return <><section className="ed-entry"><div><h3>예치·환급 흐름 보기</h3><p>검증용 금고의 거래 기록을 따라가고, 입력한 금액의 참여 비율을 계산합니다.</p></div>
+    <button onClick={() => toggle(true)}>사업 금고 열기 <Icon n="chevron" s={15}/></button></section>
     {open && <EscrowDialog v={v} close={() => toggle(false)}/>}</>;
 }

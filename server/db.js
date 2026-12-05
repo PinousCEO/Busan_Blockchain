@@ -155,6 +155,17 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 
 -- 지출 / 집행
+CREATE TABLE IF NOT EXISTS bid_files (
+  id TEXT PRIMARY KEY, venture_id TEXT NOT NULL, bid_id TEXT NOT NULL, name TEXT NOT NULL,
+  kind TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bid_files_by_bid ON bid_files(venture_id,bid_id);
+CREATE TABLE IF NOT EXISTS contract_records (
+  venture_id TEXT PRIMARY KEY, bid_id TEXT NOT NULL, digest TEXT NOT NULL, terms TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS payment_proofs (
+  spend_id TEXT PRIMARY KEY, contract_hash TEXT NOT NULL, inspection_hash TEXT NOT NULL, inspection TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS spends (
   id TEXT PRIMARY KEY, venture_id TEXT, title TEXT, budget_code TEXT, payee_name TEXT, payee_wallet TEXT,
   amount INTEGER, status TEXT,   -- draft | conditions_pending | approved | requested | confirmed | failed | rejected
@@ -162,10 +173,23 @@ CREATE TABLE IF NOT EXISTS spends (
   created_at TEXT, executed_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS market_observations (
+ id TEXT PRIMARY KEY, venture_id TEXT NOT NULL, plan_version INTEGER NOT NULL, alternative_id TEXT NOT NULL,
+ details TEXT NOT NULL, recorded_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS observation_plan ON market_observations(venture_id,plan_version,alternative_id);
+
 -- 온체인 기록(영수증)
 CREATE TABLE IF NOT EXISTS chain_txs (
   signature TEXT PRIMARY KEY, venture_id TEXT, kind TEXT, ref_id TEXT, amount INTEGER,
   status TEXT, slot INTEGER, detail TEXT, created_at TEXT
+);
+
+-- Persist signed withdrawals before broadcast. Retrying one obligation reuses the same signature.
+CREATE TABLE IF NOT EXISTS outgoing_transfers (
+  venture_id TEXT NOT NULL, kind TEXT NOT NULL, ref_id TEXT NOT NULL, wallet TEXT NOT NULL,
+  amount INTEGER NOT NULL, genesis TEXT NOT NULL, signature TEXT NOT NULL, wire TEXT NOT NULL,
+  last_valid_height INTEGER NOT NULL, PRIMARY KEY(venture_id,kind,ref_id)
 );
 
 -- 환급/정산 분배
@@ -259,10 +283,32 @@ export const q = {
   run: (sql, ...a) => db.prepare(sql).run(...a),
 };
 
+let savepointNumber = 0;
 export function tx(fn) {
-  db.exec('BEGIN');
-  try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  const nested = db.isTransaction;
+  const name = 'app_tx_' + (++savepointNumber);
+  db.exec(nested ? 'SAVEPOINT ' + name : 'BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec(nested ? 'RELEASE ' + name : 'COMMIT');
+    return result;
+  } catch (error) {
+    db.exec(nested ? 'ROLLBACK TO ' + name + '; RELEASE ' + name : 'ROLLBACK');
+    throw error;
+  }
 }
+
+// Earlier bid uploads allowed one file per kind. Preserve their IDs and original bytes.
+if (db.prepare("PRAGMA index_list('bid_files')").all().some(i => i.origin === 'u')) tx(() => {
+  if (!db.prepare("PRAGMA index_list('bid_files')").all().some(i => i.origin === 'u')) return;
+  db.exec(`CREATE TABLE bid_files_multi (
+    id TEXT PRIMARY KEY, venture_id TEXT NOT NULL, bid_id TEXT NOT NULL, name TEXT NOT NULL,
+    kind TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL);
+    INSERT INTO bid_files_multi SELECT id,venture_id,bid_id,name,kind,mime,bytes FROM bid_files;
+    DROP TABLE bid_files;
+    ALTER TABLE bid_files_multi RENAME TO bid_files;
+    CREATE INDEX bid_files_by_bid ON bid_files(venture_id,bid_id);`);
+});
 
 export function kvGet(key, d = null) { const r = q.get('SELECT value FROM kv WHERE key=?', key); return r ? P(r.value, d) : d; }
 export function kvSet(key, value) {

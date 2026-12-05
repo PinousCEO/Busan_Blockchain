@@ -7,7 +7,7 @@ import { VOTE_RULE } from '../../shared/policy.js';
 const row = (r) => r && ({ id: r.id, ventureId: r.venture_id, kind: r.kind, title: r.title, body: r.body, options: P(r.options, []), rule: P(r.rule, {}), status: r.status, result: P(r.result), execution: P(r.execution),
   author: r.author, closesAt: r.closes_at, createdAt: r.created_at, decidedAt: r.decided_at });
 
-export const KIND_LABEL = { site_confirm: '부지 확정', direction: '사업 방향', interior: '인테리어 가안', budget_change: '예산 변경', hiring_terms: '채용 조건', manager_hire: '매니저 채용', vendor_select: '업체 선정',
+export const KIND_LABEL = { site_confirm: '부지 확정', direction: '사업 방향', interior: '인테리어 가안', budget_change: '예산 변경', hiring_terms: '채용 조건', manager_hire: '매니저 채용', vendor_select: '업체 선정', bid_reserve: '시공 예비비',
   ad_plan: '광고안·광고 예산', extra_funding: '추가 자금 모집', exit: '사업 유지·개선·매각·종료', spend: '지출 승인', reorder: '재고 발주', distribution: '분배 정책' };
 
 // 결정되면 실행할 일(종류별). 다른 모듈이 등록한다.
@@ -16,9 +16,12 @@ export function onDecided(kind, fn) { executors.set(kind, fn); }
 
 export const eligibleVoters = (ventureId) => q.all(`SELECT DISTINCT member_id FROM deposits WHERE venture_id=? AND status='confirmed'`, ventureId).map((r) => r.member_id);
 
+const yesNoOptions = options => options.length === 2 && options.some(o => o.id === 'yes') && options.some(o => o.id === 'no');
+const selectionRule = '참여 회원 과반이 투표하면 단독 최다 득표안을 선정합니다. 최다 득표가 동률이면 선정하지 않습니다.';
+
 export function createProposal({ ventureId, kind, title, body, options, closesInHours = 72, author = 'AI', meta = {}, rule = {} }) {
   const id = uid('p_');
-  const r = { basis: VOTE_RULE.basis, quorum: VOTE_RULE.quorum, pass: VOTE_RULE.pass, text: VOTE_RULE.text, ...rule, meta };
+  const r = { basis: VOTE_RULE.basis, quorum: VOTE_RULE.quorum, pass: VOTE_RULE.pass, text: yesNoOptions(options) ? VOTE_RULE.text : selectionRule, ...rule, meta };
   q.run(`INSERT INTO proposals(id,venture_id,kind,title,body,options,rule,status,author,closes_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
     id, ventureId, kind, title, body, J(options.map((o, i) => ({ id: o.id || `o${i + 1}`, ...o }))), J(r), 'voting', author, new Date(Date.now() + closesInHours * 3600e3).toISOString(), now());
   post({ ventureId, proposalId: id, authorName: author, kind: 'proposal', body: `새 안건: ${title}` });
@@ -35,9 +38,10 @@ export function tally(p) {
   const turnout = voters.length ? votes.length / voters.length : 0;
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
   const [topId, top] = sorted[0] || [null, 0];
-  const quorumMet = turnout >= (p.rule.quorum ?? 0.5) && votes.length > 0;
+  const required = p.rule.quorum ?? 0.5;
+  const quorumMet = votes.length > 0 && (required === 0.5 ? votes.length * 2 > voters.length : turnout >= required);
   // 찬반 안건: 찬성이 투표자의 과반. 선택 안건: 최다 득표(동률이면 미결)
-  const yesNo = p.options.length === 2 && p.options.some((o) => o.id === 'yes') && p.options.some((o) => o.id === 'no');
+  const yesNo = yesNoOptions(p.options);
   let winner = null;
   if (quorumMet) {
     if (yesNo) winner = counts.yes / votes.length > (p.rule.pass ?? 0.5) ? 'yes' : 'no';
@@ -50,7 +54,8 @@ export function getProposal(id, memberId = null) {
   const p = row(q.get('SELECT * FROM proposals WHERE id=?', id));
   if (!p) return null;
   p.kindLabel = KIND_LABEL[p.kind] || p.kind;
-  p.tally = tally(p);
+  if (!yesNoOptions(p.options) && p.rule.text === VOTE_RULE.text) p.rule.text = selectionRule;
+  p.tally = p.status === 'voting' || !p.result ? tally(p) : p.result;
   p.myVote = memberId ? q.get('SELECT option_id FROM votes WHERE proposal_id=? AND member_id=?', id, memberId)?.option_id || null : null;
   p.comments = q.all('SELECT * FROM posts WHERE proposal_id=? AND kind=? ORDER BY created_at', id, 'comment').map(postRow);
   return p;

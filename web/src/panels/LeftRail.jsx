@@ -24,6 +24,7 @@ function VentureCard({ v, on, i }) {
 }
 
 function Regions() {
+  const admin=useStore(s=>s.me?.role==='admin');
   const city = useStore((s) => s.city); const ventures = useStore((s) => s.ventures); const listings = useStore((s) => s.listings);
   const district = useStore((s) => s.district); const ventureId = useStore((s) => s.ventureId); const listingId = useStore((s) => s.listingId);
   const [view, setView] = useState('districts');
@@ -47,7 +48,7 @@ function Regions() {
           <li key={l.id} style={{ '--i': i }}><button className={l.id === listingId ? 'on' : ''} onClick={() => selectListing(l.id)}>
             <i className={'dot-l' + (l.monthlyRent?.value != null ? ' listed' : '')} /><b>{l.title}</b>
             <span>{l.monthlyRent?.value != null ? `보증금 ${manwon(l.deposit?.value || 0)} · 월 ${manwon(l.monthlyRent.value)}` : l.status?.vacancy?.label}</span></button></li>))}</ul>
-        <button className="btn wide" onClick={() => requestPlan(district)}><Icon n="spark" s={15} />AI에게 이 지역 조사 맡기기</button>
+        {admin && <button className="btn wide" onClick={() => requestPlan(district)}><Icon n="spark" s={15} />AI에게 이 지역 조사 맡기기</button>}
         <p className="hint">사업은 AI가 발굴하고 기획합니다. 조사가 진행되는 동안 화면 위쪽에 지금 하는 일이 표시됩니다.</p>
       </div>
     );

@@ -292,6 +292,7 @@ export default function SpaceTwin({
       }
       renderer.setScissorTest(false);
       renderer.setViewport(0, 0, s.w, s.h);
+      el.dataset.renderedView = view;
     }
     function requestDraw() {
       if (!s.frame) s.frame = requestAnimationFrame(draw);

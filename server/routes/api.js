@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { requireAdmin } from '../auth.js';
 import path from 'node:path';
 import { config } from '../config.js';
 import { q, P } from '../db.js';
@@ -66,6 +67,7 @@ export default function (app) {
 
   // AI에게 새 사업 후보 발굴을 맡긴다(기획은 AI가 한다)
   app.post('/api/ai/plan', (req, res) => {
+    requireAdmin(req);
     const key = 'plan';
     if (running.get(key)) return res.status(409).json({ error: 'AI가 이미 사업 후보를 조사하고 있습니다' });
     const st = aiStatus();

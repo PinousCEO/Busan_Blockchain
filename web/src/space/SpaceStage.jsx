@@ -30,6 +30,12 @@ function Wipe({ position, move }) {
       onPointerMove={(e) => {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e);
       }}
+      onPointerUp={e=>{
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          drag(e);
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      }}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 10 : 1;
         const n = {
@@ -263,7 +269,7 @@ function Studio({ venture, alt, concept, stage, presenting }) {
           <div>
             <dt>모집 목표</dt>
             <dd>{!presenting && venture.active?.alternativeId === alt.id && venture.active?.conceptId === concept.id
-              ? <a className="studio-escrow" href={'/?venture=' + encodeURIComponent(venture.id) + '&tab=invest#escrow'}>{manwon(concept.target)} · 모의 투자 ↗</a>
+              ? <a className="studio-escrow" href={'/?venture=' + encodeURIComponent(venture.id) + '&tab=invest#escrow'}>{manwon(concept.target)} · 사업 금고 ↗</a>
               : manwon(concept.target)}</dd>
           </div>
           <div>

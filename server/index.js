@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import compression from 'compression';
 import { config, ROOT } from './config.js';
 import { bus, sweepInterrupted } from './tasks.js';
 import { mountMcp } from './mcp/registry.js';
@@ -15,6 +16,7 @@ process.on('exit', (code) => note('exit', `code ${code}`));
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) process.on(sig, () => { note('signal', sig); process.exit(0); });
 
 const app = express();
+app.use(compression({filter:(req,res)=>req.path !== '/api/events' && req.path.split('/')[1] !== 'mcp' && compression.filter(req,res)}));
 app.use(express.json({ limit: '25mb' }));
 
 // 실시간 이벤트(작업 진행·사업 변경)
@@ -43,8 +45,9 @@ app.get(/^\/media\/gen\/[^/]+\/(cue-site|space-concept-[^/]+)\.png$/, (req, res)
 
 const dist = path.join(ROOT, 'web', 'dist');
 if (fs.existsSync(dist)) {
+  app.use('/assets',express.static(path.join(dist,'assets'),{immutable:true,maxAge:'1y'}));
   app.use(express.static(dist));
-  app.get(/^\/(?!api|mcp|tiles|media).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
+  app.get(/^\/(?!api|mcp|tiles|media)(?!.*\.[^/]+$).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
 app.use((err, req, res, next) => {

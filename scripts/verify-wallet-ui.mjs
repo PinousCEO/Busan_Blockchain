@@ -31,8 +31,8 @@ test('브라우저의 지갑 로그인·계정 연결·예치 서명', async (t)
   app.get('/api/ventures/:id/scenes', (req, res) => res.json({ cues: {}, slides: {} }));
   app.get('/api/chain', (req, res) => res.json({ cluster: 'devnet', ready: true }));
   app.get('/api/wallets/:address/balance', (req, res) => res.json({ balance: 50000 }));
-  app.get('/api/ventures/:id/funding', (req, res) => res.json({ target: 100000, raised: 0, members: 0, remaining: 100000,
-    breakdown: { setup: 60000, opex: 20000, reserve: 20000, target: 100000 }, round: { kind: 'initial', status: 'open', terms: { minContribution: 10000 } },
+  app.get('/api/ventures/:id/funding', (req, res) => res.json({ target: 104000, raised: 0, members: 0, remaining: 104000,
+    breakdown: { setup: 60000, opex: 20000, reserve: 24000, target: 104000 }, round: { kind: 'initial', status: 'open', terms: { minContribution: 10000 } },
     rounds: [], changes: [], positions: [] }));
   let pendingTx, submitted = 0;
   app.post('/api/ventures/:id/deposits', (req, res) => {
@@ -157,6 +157,25 @@ test('브라우저의 지갑 로그인·계정 연결·예치 서명', async (t)
     await page.waitForFunction(() => document.querySelector('.wallet-line em')?.textContent === '테스트 지갑');
     assert.equal(walletsOf(originalMember.id).length, 2);
     await logout(); await openLogin(); await choose('Phantom'); await logged(); assert.equal(await signedIn(), originalMember.id);
+  });
+  await t.test('예비비 버튼으로 해당 사업의 금액을 읽고 키보드로 본문에 돌아간다', async () => {
+    const trigger = '.budget-breakdown button[aria-haspopup=dialog]';
+    const modal = '.reserve-dialog[open]';
+    await page.setViewport({ width: 390, height: 844 });
+    await page.locator(trigger).click();
+    await page.waitForSelector(modal, { visible: true });
+    assert.deepEqual(await page.$$eval(modal + ' dd', els => els.map(el => el.innerText)), ['60,000원', '20,000원', '24,000원']);
+    assert.match(await page.$eval(modal + ' .reserve-formula', el => el.innerText), /80,000원 × 30%/);
+    assert.ok(await page.$eval(modal, el => el.matches(':modal') && el.scrollWidth <= el.clientWidth));
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Escape');
+      await page.waitForSelector(modal, { hidden: true });
+      assert.equal(await page.evaluate(selector => document.activeElement.matches(selector), trigger), true);
+      await page.keyboard.press('Enter');
+      await page.waitForSelector(modal, { visible: true });
+    }
+    await page.locator(modal + ' button[aria-label="예비비 설명 닫기"]').click();
+    await page.waitForSelector(modal, { hidden: true });
   });
   assert.deepEqual(errors, []);
 });

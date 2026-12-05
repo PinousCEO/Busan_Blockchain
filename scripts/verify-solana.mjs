@@ -5,7 +5,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
-import { getAccount, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, MINT_SIZE, ACCOUNT_SIZE } from '@solana/spl-token';
+import { getAccount, getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID, MINT_SIZE, ACCOUNT_SIZE } from '../server/chain/token.js';
 import nacl from 'tweetnacl';
 import { checkGenesis, DEVNET_RPC, DEVNET_FAUCET, devnetExplorer } from '../server/chain/network.js';
 import { splitDemoTarget } from '../shared/escrow-demo.js';
@@ -136,7 +136,7 @@ async function simulateSiteFailure(root, staff) {
   photo.append('photos', new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJU8AAAAASUVORK5CYII=', 'base64')], { type: 'image/png' }), 'test-fixture.png');
   const { photos } = await api('/api/uploads', photo, staff.token);
   const report = await api('/api/work/' + field.id + '/field-check', { results: { exists: true, vacant: false, leasable: false, feasible: true },
-    photos, takenAt: new Date().toISOString(), notes: '모의 투자 시나리오의 계약 불가 조건입니다.' }, staff.token);
+    photos, takenAt: new Date().toISOString(), notes: '금고 시연에서 설정한 계약 불가 조건입니다.' }, staff.token);
   assert.equal(report.halt?.fullRefund, true);
 }
 
@@ -185,7 +185,7 @@ async function run() {
   const code = process.env.ADMIN_CODE || fs.readFileSync(path.join(config.keysDir, 'admin-code.txt'), 'utf8').trim();
   const staff = await api('/api/auth/join', { nickname: '시연' + stamp, passcode: randomUUID() });
   await api('/api/auth/admin', { code }, staff.token);
-  const { ventureId } = await api('/api/admin/test-venture', { from: sourceId, label: '모의 투자', keepConcept: true }, staff.token);
+  const { ventureId } = await api('/api/admin/test-venture', { from: sourceId, label: '사업 금고 시연', keepConcept: true }, staff.token);
   const root = '/api/ventures/' + ventureId;
   await api(root + '/staff', { nickname: staff.nickname, role: 'field' }, staff.token);
   await api(root + '/funding/open', { minContribution: 10000, deadline: new Date(Date.now() + 86400000).toISOString() }, staff.token);

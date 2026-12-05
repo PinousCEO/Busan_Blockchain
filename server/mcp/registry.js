@@ -8,6 +8,10 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { startTask, finishTask, failTask } from '../tasks.js';
 
 export const servers = new Map();
+const publicQueries = new Set(['list_providers','search_listings','get_listing','trade_area_summary','find_substitutes',
+  'find_competitors','opening_hours_at','search_stores','category_gaps','dong_population','district_overview','list_business_types',
+  'estimate_budget','sensitivity','list_interior_tiers','quote_interior','get_space','get_ir_brief','get_ir_script','voice_status',
+  'list_scenes','compare_listing_photo','get_space_model','get_slides','recalculate','get_plan_for_review']);
 
 export function defineServer(def) { servers.set(def.name, def); return def; }
 
@@ -47,6 +51,7 @@ export function buildMcpServer(name, ctx = {}) {
   for (const t of def.tools) {
     server.registerTool(t.name, { title: t.title, description: t.description, inputSchema: t.input || {} }, async (args) => {
       try {
+        await ctx.authorize?.(t.name,args);
         const out = await callTool(name, t.name, args, ctx);
         return { content: [{ type: 'text', text: typeof out === 'string' ? out : JSON.stringify(out) }] };
       } catch (e) {
@@ -62,7 +67,14 @@ export function buildMcpServer(name, ctx = {}) {
 
 export function mountMcp(app) {
   app.post('/mcp/:name', async (req, res) => {
-    const ctx = { runId: req.query.run || null, ventureId: req.query.venture || null, zoneId: req.query.zone || null, qaId: req.query.qa || null, model: req.query.model || null,
+    const { agentToken } = await import('../ai/access.js');
+    const internal = req.get('x-busan-agent-token') === agentToken;
+    const ctx = { silent:!internal, authorize:async (tool,args)=>{
+      if (internal || publicQueries.has(tool)) return;
+      const auth=await import('../auth.js');
+      if (tool==='prepare_listing_photo') auth.requireRole(req,args.venture_id,['field']);
+      else auth.requireAdmin(req);
+    }, runId: req.query.run || null, ventureId: req.query.venture || null, zoneId: req.query.zone || null, qaId: req.query.qa || null, model: req.query.model || null,
       requireField: async id => (await import('../auth.js')).requireRole(req, id, ['field']) };
     const server = buildMcpServer(req.params.name, ctx);
     if (!server) return res.status(404).json({ jsonrpc: '2.0', error: { code: -32601, message: 'unknown MCP server' }, id: null });

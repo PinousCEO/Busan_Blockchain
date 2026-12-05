@@ -11,7 +11,7 @@ import { kvGet } from '../db.js';
 import { commonScript, commonList } from '../lib/common.js';
 import { callTool } from '../mcp/registry.js';
 import { startTask, finishTask, failTask } from '../tasks.js';
-import { requireRole } from '../auth.js';
+import { requireRole, requireAdmin } from '../auth.js';
 import { publishComparison } from '../lib/photo-comparison.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -56,6 +56,7 @@ export default function (app) {
   app.get('/api/common/:id', wrap(async (req, res) => res.json({ ir: await commonScript(req.params.id) })));
 
   app.post('/api/ventures/:id/ir', (req, res) => {
+    requireAdmin(req);
     const id = req.params.id;
     if (!getVentureRaw(id)) return res.status(404).json({ error: '사업 없음' });
     if (running.has(id)) return res.status(409).json({ error: 'AI가 이미 이 사업의 IR을 만들고 있습니다' });
@@ -68,6 +69,7 @@ export default function (app) {
 
   // 사업 논리 검증(반박 → 기획 AI 수정 → 재검증). 통과하고 IR이 지금 계획과 맞지 않으면 IR까지 다시 만든다.
   app.post('/api/ventures/:id/review', (req, res) => {
+    requireAdmin(req);
     const id = req.params.id; const v = getVentureRaw(id);
     if (!v?.plan?.alternatives) return res.status(404).json({ error: '사업계획 없음' });
     if (!['researching', 'ir_open', 'shelved'].includes(v.status)) return res.status(409).json({ error: '모집이 시작된 사업의 계획은 이 경로로 바꾸지 않습니다' });
@@ -89,6 +91,7 @@ export default function (app) {
   // IR 자료 제작(PPT·영상·캡처) — MCP 도구를 그대로 호출한다
   const MEDIA = { deck: ['ir-slides', 'build_deck', 'IR PPT 제작'], clip_site: ['ir-video', 'render_clip', '후보지 전경 영상 렌더', { kind: 'site_orbit', seconds: 8 }], clip_concept: ['ir-video', 'render_clip', '매장 가안 영상 렌더', { kind: 'concept_walk', seconds: 8 }], video: ['ir-video', 'render_ir_video', 'IR 전체 영상 렌더'], narration: ['narration', 'narrate_ir', 'IR 음성 합성'], common: ['ir-video', 'ensure_common_clips', '공통 안내 영상 준비'] };
   app.post('/api/ventures/:id/media', (req, res) => {
+    requireAdmin(req);
     const id = req.params.id; const m = MEDIA[req.body?.kind];
     if (!m) return res.status(400).json({ error: '알 수 없는 자료 종류' });
     const key = id + ':' + req.body.kind;

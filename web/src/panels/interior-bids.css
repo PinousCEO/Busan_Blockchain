@@ -1,0 +1,16 @@
+.interior-bids :is(.sheet-sec,.bid-entry-form,.bid-list li[id]) {scroll-margin-block-start:56px}
+.interior-bids :is(.bid-form,.bid-reference) {display:grid;gap:14px}
+.bid-reference {margin:12px 0;padding:14px;background:var(--bg2,#f6f6f3);border-radius:12px}
+.solana-compare {width:100%;font-size:13px;overflow-wrap:anywhere}.solana-compare strong {display:block;margin:8px 0}.solana-compare dl {margin:8px 0}.solana-compare dt {font-size:12px;color:var(--ink2)}.solana-compare dd {font-family:monospace;margin:0 0 7px;word-break:break-all}.solana-contract {margin:12px 0;padding:12px;border:1px solid var(--hair);border-radius:10px}.solana-contract p {margin:4px 0 8px}
+.bid-materials {margin-top:12px;padding-top:12px;border-top:1px solid var(--hair);overflow-wrap:anywhere}.bid-materials strong {font-size:14px}.bid-materials .bid-file {min-height:42px}
+.bid-reference>div,.bid-list header,.bid-numbers,.bid-modes {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bid-reference>div {justify-content:space-between}
+.interior-bids label,.bid-form legend {font-size:14px;font-weight:600}
+.interior-bids label {display:grid;gap:5px;min-width:0}
+.interior-bids :is(select,textarea,input:not([type=radio])) {width:100%;min-width:0;max-width:100%;padding:9px;border:1px solid var(--hair,#dcdcd9);border-radius:7px;background:#fff;color:inherit;font:inherit}
+.bid-form fieldset {margin:0;padding:0;border:0}.bid-form legend {margin:0 0 6px}.bid-modes label {display:flex;align-items:center;gap:6px;min-height:40px}
+.bid-pair {display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px}
+.bid-form small {font-weight:400;color:var(--ink2)}.bid-error {color:var(--bad,#9c241d)}
+.bid-list {list-style:none;padding:0;margin:0}.bid-list li {padding:16px 0;border-top:1px solid var(--hair);overflow-wrap:anywhere}
+.bid-date {display:block;margin-top:4px;color:var(--ink2);font-size:12px}.bid-list h4 {margin:8px 0}.bid-numbers strong {font-size:20px}.bid-scope {white-space:pre-line;margin:8px 0}
+.bid-design-thumb{display:block;max-width:100%;max-height:180px;object-fit:contain;margin:4px 0 8px}.bid-file {display:block;padding:8px 0;text-underline-offset:3px}.bid-new {border-left:3px solid var(--accent);padding-left:10px!important}

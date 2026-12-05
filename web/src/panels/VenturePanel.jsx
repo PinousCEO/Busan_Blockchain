@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
+import DemandEvidence from './DemandEvidence.jsx';
 import { ReviewBanner, CustomerLogic, ReviewDetail, Verdict, reviewOf } from './Review.jsx';
 import { useStore, set, get, toast } from '../store.js';
 import { post } from '../api.js';
@@ -10,6 +11,7 @@ import { selectStores } from '@shared/twin.js';
 import * as player from '../ir/player.js';
 import { askQuestion, requestIr, clearSelection, requestPlan } from '../actions.js';
 import { CalcCard, DemandNumbers } from '../ir/Slides.jsx';
+import { ReserveHelp } from '../BudgetBreakdown.jsx';
 import PilotEvidence from './PilotEvidence.jsx';
 import PhotoComparison from '../space/PhotoComparison.jsx';
 import PilotWorkspace from './PilotWorkspace.jsx';
@@ -96,7 +98,7 @@ function Overview({ v }) {
       <PitchSheet v={v} />
       {act && <div className="price-card">
         <div className="pc-t"><b className="num"><CountMan v={act.target} /></b><span>모집 목표</span>{v.raised?.amount > 0 && <em>{Math.round((v.raised.amount / act.target) * 100)}% 모임</em>}</div>
-        <div className="pc-lines"><div>설립비<b className="num">{manwon(act.setup)}</b></div><div>초기 운영자금<b className="num">{manwon(act.opex)}</b></div><div>예비비 30%<b className="num">{manwon(act.reserve)}</b></div></div>
+        <div className="pc-lines"><div>설립비<b className="num">{manwon(act.setup)}</b></div><div>초기 운영자금<b className="num">{manwon(act.opex)}</b></div><div><ReserveHelp budget={act} /><b className="num">{manwon(act.reserve)}</b></div></div>
         <button className="cta" disabled={!ir} onClick={() => player.openIr(0, 0)}><Icon n="play" s={15} fill />{v.status === 'shelved' ? '검증 미통과로 IR 보류' : ir ? `AI 설명 듣기${mins ? ` · 약 ${mins}분` : ''}` : 'IR 준비 중'}</button>
         <div className="pc-sub"><button onClick={() => set({ tab: 'qa' })}><Icon n="ask" s={14} />질문하기</button><button onClick={() => set({ tab: 'invest' })}><Icon n="wallet" s={14} />참여하기</button><button onClick={() => set({ stage: { type: 'slide', slide: get().scenes?.slides?.budget } })}><Icon n="list" s={14} />내역</button></div>
       </div>}
@@ -178,7 +180,7 @@ function Analysis({ v }) {
         </div>
       </Sheet>
 
-      <section className="rv-sheet"><Sheet no="03" label="검증 AI의 반박" title={`“${clean(alt.name)}” 은 말이 되는가`}><ReviewDetail v={v} alt={alt} /></Sheet></section>
+      <section className="rv-sheet"><Sheet no="03" label="검증 AI의 반박" title={`“${clean(alt.name)}” 은 말이 되는가`}><ReviewDetail v={v} alt={alt} /><DemandEvidence key={v.id+alt.id} v={v} alt={alt} /></Sheet></section>
 
       <Sheet no="04" className="demand-calculator" label="수익 계산 — 가정을 바꿔 보기" right={changed && <button className="link" onClick={() => set((s) => ({ overrides: { ...s.overrides, [alt.id]: {} } }))}>계획값으로</button>}>
         <div className="sliders">{SLIDERS.map(([k, label, range, fmt]) => { const [mn, mx, st] = range(alt.assumptions); return (
@@ -232,6 +234,7 @@ function Space({ v }) {
             <ul className="feat">{c.features.slice(0, 4).map((f) => <li key={f}>{f}</li>)}</ul>
             <details><summary>공종별 견적</summary><table className="quote"><tbody>{c.quote?.items.map((q) => <tr key={q.code}><td>{q.label}{q.spec && <small>{q.spec}</small>}</td><td className="num">{manwon(q.amount)}</td></tr>)}</tbody></table><p className="note">{c.quote?.basis}</p></details>
             <button className="btn wide" onClick={() => open('concept', c.id)}><Icon n="cube" s={14} />3D로 보기</button>
+            <button className="btn wide" onClick={() => set({ tab:'bids', selectedAltId:alt.id, selectedConceptId:c.id })}>이 가안에 입찰하기</button>
           </article>))}</div>
         <p className="note">가안 이미지는 예상 모습을 설명하는 콘셉트입니다. 현장 사진·실측·업체 견적이 들어오면 계획과 나란히 비교합니다. 가안 선택은 참여자 투표로 정합니다.</p>
       </Sheet>
@@ -249,6 +252,7 @@ function PlanVsActual({ v, alt, base }) {
   const done = d?.construction?.completedAt;
   return (
     <Sheet no="03" label="계획과 실제 비교" title={done ? '완공 — 계획한 모습과 실제 모습' : shots.length ? '공사 진행 중' : '실제 사진 대기'}>
+      {d?.construction?.bidId && <div className="role-form"><b>선정된 시공 제안 · {d.construction.vendor.company}</b><p>{d.construction.vendor.title} · {manwon(d.construction.contractTotal)} · {d.construction.vendor.days}일</p><p>{d.construction.vendor.scope}</p><button className="btn sm" onClick={()=>set({tab:'bids'})}>선정 업체의 설계와 IR 보기</button></div>}
       <div className="pva">
         <figure><img src={`/media/gen/${v.id}/space-concept-${concept.id}-iso.png`} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} /><figcaption>계획: {concept.name} · 3D 트윈 렌더(콘셉트)</figcaption></figure>
         <figure>{shots[0] ? <img src={shots[0].url} alt="" /> : <div className="pva-empty">아직 올라온 현장·공사 사진이 없습니다</div>}<figcaption>{shots[0] ? `실제: ${shots[0].label} · ${fmtTime(shots[0].when)} · ${shots[0].author}` : '현장 확인과 공사가 시작되면 날짜별 사진이 여기에 붙습니다'}</figcaption></figure>
@@ -306,6 +310,7 @@ function IrQa({ v }) {
   const mins = playbackMinutes(ir);
   return (
     <>
+      <button className="btn sm" onClick={()=>{set({tab:'analysis',selectedAltId:v.plan.recommendedId});setTimeout(()=>document.querySelector('.rv-sheet')?.scrollIntoView({block:'start'}),50);}}>결제 근거와 손익분기 보기</button>
       <Sheet no="01" label="공개 IR" title={ir ? ir.title : 'IR 준비 중'} right={ir && <span className="mono src">v{ir.version} · 사업계획 v{ir.planVersion}</span>}>
         <NowBasis />
         {ir ? (
@@ -339,6 +344,7 @@ function IrQa({ v }) {
 }
 
 function ListingCard() {
+  const admin=useStore(s=>s.me?.role==='admin');
   const l = useStore((s) => s.listing);
   if (!l) return null;
   return (
@@ -348,7 +354,7 @@ function ListingCard() {
         <Sheet no="01" label="확인 상태"><SiteStatus l={l} /></Sheet>
         <Sheet no="02" label="확보한 자료"><ul className="evidence">{l.evidence.map((e, i) => <li key={i}>{e.text}<small>{e.source} · 수집 {fmtDate(e.fetchedAt)}{e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">원문 보기</a></>}</small></li>)}</ul></Sheet>
         <Sheet no="03" label="AI 기획"><p className="prose">아직 AI가 이 후보지의 사업을 기획하지 않았습니다. 조사를 맡기면 상권 분석부터 사업 대안, 예산, 인테리어 가안까지 만듭니다.</p>
-          <button className="btn accent wide" onClick={async () => { try { await post('/api/ai/plan', { listingId: l.id }); toast('AI가 이 후보지의 사업을 기획하기 시작했습니다. 진행 상황은 화면 위쪽에 표시됩니다'); } catch (e) { toast(e.message, 'error'); } }}><Icon n="spark" s={14} />AI에게 이 후보지 기획 맡기기</button></Sheet>
+          {admin && <button className="btn accent wide" onClick={async () => { try { await post('/api/ai/plan', { listingId: l.id }); toast('AI가 이 후보지의 사업을 기획하기 시작했습니다. 진행 상황은 화면 위쪽에 표시됩니다'); } catch (e) { toast(e.message, 'error'); } }}><Icon n="spark" s={14} />AI에게 이 후보지 기획 맡기기</button>}</Sheet>
       </div>
     </aside>
   );
@@ -368,7 +374,7 @@ export default function VenturePanel() {
       <header className="panel-head">
         {tab === 'space' ? <button className="hero-x" onClick={clearSelection} aria-label="닫기"><Icon n="close" s={15} /></button> :
         <div className="hero" style={{ backgroundImage: `${v.active?.conceptId ? `url(/media/gen/${v.id}/space-concept-${v.active.conceptId}-iso.png), ` : ''}url(/media/gen/${v.id}/cue-site.png), linear-gradient(135deg, #F3F1EC 0%, #E4EAEC 100%)` }}>
-          <span className="hero-tag" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.plan?.review?.planVersion === v.planVersion && v.plan.review.overall === 'pass' ? ' · 기획안 심사 통과' : ''}</span>
+          <span className="hero-tag" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.plan?.review?.planVersion === v.planVersion && v.plan.review.overall === 'pass' ? (v.plan.review.volumeObservation ? ' · 기획안 심사 통과' : ' · 이전 심사 기록') : ''}</span>
           <button className="hero-x" onClick={clearSelection} title="닫기" aria-label="닫기"><Icon n="close" s={15} /></button>
           {hasPlan && <span className="hero-acts"><button onClick={() => set({ tab: 'space' })}><Icon n="layers" s={14} />전후 비교</button><button onClick={() => set({ stage: { type: 'space', mode: 'concept' } })}><Icon n="cube" s={14} />매장 3D</button>{(v.listing?.areaPhotos?.length || v.listing?.photos?.length) ? <button onClick={() => set({ stage: { type: 'photos' } })}><Icon n="camera" s={14} />사진</button> : null}</span>}
         </div>}
@@ -384,7 +390,7 @@ export default function VenturePanel() {
       <div className="panel-body" key={tab}>
         {!hasPlan ? <p className="empty">AI가 이 사업을 조사하고 있습니다.</p>
           : tab === 'pilot' && v.pilot ? <PilotWorkspace key={[v.id, v.planVersion, v.demand.alternativeId].join('/')} v={v} />
-          : tab === 'overview' ? <Overview v={v} /> : tab === 'analysis' ? <Analysis v={v} /> : tab === 'space' ? <Space v={v} /> : tab === 'qa' ? <IrQa v={v} /> : Extra ? <Extra v={v} /> : null}
+          : tab === 'overview' ? <Overview v={v} /> : tab === 'analysis' ? <Analysis v={v} /> : tab === 'space' ? <Space v={v} /> : tab === 'qa' ? <IrQa v={v} /> : Extra ? <Extra key={v.id} v={v} /> : null}
       </div>
     </aside>
   );

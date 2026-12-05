@@ -1,9 +1,9 @@
 // 지도 위 중앙 무대: 슬라이드 · 3D 매장 · 영상 · 사진 · 재계산 결과
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useStore, set } from '../store.js';
 import { Icon } from '../ui.jsx';
 import Slide, { CalcCard } from './Slides.jsx';
-import SpaceStage from '../space/SpaceStage.jsx';
+const SpaceStage = lazy(()=>import('../space/SpaceStage.jsx'));
 
 function Photos() {
   const l = useStore((s) => s.venture?.listing);
@@ -41,7 +41,7 @@ export default function Stage() {
     <div ref={window.__render ? fitRecordedCard : undefined} className={'stage st-' + stage.type} key={stage.type === 'space' ? 'space' : stage.type + (stage.slide?.title || stage.id || '')}>
       <button className="stage-close icon-btn" onClick={() => set({ stage: null })} title="닫기"><Icon n="close" /></button>
       {stage.type === 'slide' && <Slide slide={stage.slide} />}
-      {stage.type === 'space' && <SpaceStage stage={stage} />}
+      {stage.type === 'space' && <Suspense fallback={<div className="stage-empty" role="status">공간 자료 여는 중…</div>}><SpaceStage stage={stage} /></Suspense>}
       {stage.type === 'photos' && <Photos />}
       {stage.type === 'calc' && <div className="slide"><header className="slide-head"><span className="mono cap">RECALC</span><h4>조건을 바꿔 다시 계산한 결과</h4></header><CalcCard calc={stage.calc} /></div>}
       {stage.type === 'video' && <VideoStage stage={stage} />}

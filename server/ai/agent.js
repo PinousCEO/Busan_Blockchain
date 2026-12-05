@@ -10,6 +10,7 @@ import { config } from '../config.js';
 import { aiStatus, shouldFallback, activateFallback } from './provider.js';
 import { servers, callTool } from '../mcp/registry.js';
 import { uid } from '../db.js';
+import { agentToken } from './access.js';
 
 const workDir = path.join(config.cacheDir, 'ai-cwd');
 fs.mkdirSync(workDir, { recursive: true });
@@ -17,9 +18,9 @@ fs.mkdirSync(workDir, { recursive: true });
 function runCliAgent({ system, prompt, mcp, runId, ventureId, qaId, effort, timeoutMs, model, webSearch }) {
   const st = aiStatus();
   const qs = new URLSearchParams({ ...(runId ? { run: runId } : {}), ...(ventureId ? { venture: ventureId } : {}), ...(qaId ? { qa: qaId } : {}), model: model || config.aiCliModel }).toString();
-  const cfg = { mcpServers: Object.fromEntries(mcp.map((n) => [n, { type: 'http', url: `http://127.0.0.1:${config.port}/mcp/${n}${qs ? '?' + qs : ''}` }])) };
+  const cfg = { mcpServers: Object.fromEntries(mcp.map((n) => [n, { type: 'http', headers:{'x-busan-agent-token':agentToken}, url: `http://127.0.0.1:${config.port}/mcp/${n}${qs ? '?' + qs : ''}` }])) };
   const cfgFile = path.join(workDir, `mcp-${uid()}.json`);
-  fs.writeFileSync(cfgFile, JSON.stringify(cfg));
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg), { mode:0o600 });
   return new Promise((resolve, reject) => {
     const args = ['-p', '--output-format', 'json', '--model', model || config.aiCliModel, '--system-prompt', system,
       '--no-session-persistence', '--strict-mcp-config', '--mcp-config', cfgFile, '--disable-slash-commands',

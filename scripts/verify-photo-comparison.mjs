@@ -142,6 +142,7 @@ test('MCP → 공간 전후 비교 → 같은 3D 배치', async t => {
     const p=await gpu.newPage();
     const errors=[];p.on('pageerror',e=>errors.push(e.message));
     await p.setViewport({width:1150,height:790,hasTouch:true});
+    await p.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);
     await p.goto(base+'/?venture=v_photo&tab=space&concept=c11#compare-3d');
     await p.waitForSelector('.space-canvas[aria-busy="false"]').catch(async e=>{
       throw Error(e.message+' '+JSON.stringify({errors,studio:await p.$eval('body',el=>el.innerText.slice(-400))}));
@@ -159,12 +160,20 @@ test('MCP → 공간 전후 비교 → 같은 3D 배치', async t => {
     const equalPanes=()=>p.$$eval('.studio-pictures.photo>div',els=>els.map(el=>[el.clientWidth,el.clientHeight]));
     let panes=await equalPanes();
     assert.ok(Math.abs(panes[0][0]-panes[1][0])<=1 && panes[0][1]===panes[1][1]);
-    await button('.studio-modes','3D 공간');await button('.studio-camera','조감');await button('.studio-views','겹쳐 보기');
+    await button('.studio-modes','3D 공간');
+    // 사진에서 돌아오면 새 3D 장면이 재질과 조명을 다시 불러온다.
+    await p.waitForSelector('.studio-model .space-canvas[aria-busy="false"]');
+    await button('.studio-camera','조감');await button('.studio-views','겹쳐 보기');
     const {x,y,w,h}=await bounds();
     await p.mouse.move(x+w*.35,y+h*.57);await p.mouse.down();await p.mouse.move(x+w*.4,y+h*.54,{steps:5});await p.mouse.up();
     await p.mouse.wheel({deltaY:-90});
     await frame();
-    const grab=async(f)=>{await frame();return Buffer.from(await p.screenshot({clip:{x:Math.floor(x+w*f),y:Math.floor(y+h*.35),width:Math.floor(w*.29),height:Math.floor(h*.50)}}));};
+    const grab=async(f,view)=>{
+      await p.waitForFunction(expected=>document.querySelector('.studio-model .space-canvas[aria-busy="false"]')?.dataset.renderedView===expected,{},view);
+      await frame();
+      const rect=await bounds();
+      return Buffer.from(await p.screenshot({clip:{x:Math.floor(rect.x+rect.w*f),y:Math.floor(rect.y+rect.h*.35),width:Math.floor(rect.w*.29),height:Math.floor(rect.h*.50)}}));
+    };
     // Compare decoded colours. MSAA can round boundary pixels differently with a scissor.
     const meanDifference=(a,b)=>p.evaluate(async(left,right)=>{
       async function pixels(data){
@@ -178,25 +187,31 @@ test('MCP → 공간 전후 비교 → 같은 3D 배치', async t => {
       let sum=0;for(let i=0;i<a.length;i+=4)sum+=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
       return sum/(a.length*.75);
     },a.toString('base64'),b.toString('base64'));
-    const left=await grab(.17),right=await grab(.54);
+    const left=await grab(.17,'wipe'),right=await grab(.54,'wipe');
     await button('.studio-views','전');
-    const leftError=await meanDifference(left,await grab(.17));assert.ok(leftError<.5,'적용 전 픽셀 평균 차이 '+leftError);
-    const beforeRight=await grab(.54);
+    const leftError=await meanDifference(left,await grab(.17,'before'));assert.ok(leftError<.5,'적용 전 픽셀 평균 차이 '+leftError);
+    const beforeRight=await grab(.54,'before');
     await button('.studio-views','후');
-    const rightError=await meanDifference(right,await grab(.54));assert.ok(rightError<.5,'적용 후 픽셀 평균 차이 '+rightError);
-    assert.ok(await meanDifference(right,beforeRight)>2 || await meanDifference(left,await grab(.17))>2);
+    const rightError=await meanDifference(right,await grab(.54,'after'));assert.ok(rightError<.5,'적용 후 픽셀 평균 차이 '+rightError);
+    assert.ok(await meanDifference(right,beforeRight)>2 || await meanDifference(left,await grab(.17,'after'))>2);
     await button('.studio-views','겹쳐 보기');
     const slider=await p.$('.studio-divider');await slider.focus();await p.keyboard.press('End');
     assert.equal(await slider.evaluate(el=>el.getAttribute('aria-valuenow')),'100');
     await p.keyboard.press('Home');assert.equal(await slider.evaluate(el=>el.getAttribute('aria-valuenow')),'0');
     await p.setViewport({width:390,height:844,hasTouch:true});await frame();
     await button('.studio-views','겹쳐 보기');
+    await p.waitForFunction(()=>document.querySelector('.studio-divider')?.getAttribute('aria-valuenow')==='50');
+    await p.$eval('.studio-divider',el=>el.scrollIntoView({block:'nearest',behavior:'instant'}));
+    await frame();
     const b=await bounds(),touch=await p.createCDPSession(),pt=f=>({x:b.x+b.w*f,y:b.y+b.h/2});
-    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt(.50)]});
+    const handle=await p.$eval('.studio-divider',el=>{const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[handle]});
     await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[pt(.70)]});
     await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    const pos=Number(await p.$eval('.studio-divider',el=>el.getAttribute('aria-valuenow')));
-    assert.ok(pos>=68 && pos<=72);
+    await p.waitForFunction(()=>{
+      const pos=Number(document.querySelector('.studio-divider').getAttribute('aria-valuenow'));
+      return pos>=68 && pos<=72;
+    },{timeout:4000});
     await button('.studio-modes','사진');await button('.studio-views','나란히');panes=await equalPanes();
     assert.equal(panes[0][0],panes[1][0]);assert.ok(Math.abs(panes[0][1]-panes[1][1])<=1);
     assert.ok(await p.$eval('.studio-viewport',el=>el.clientHeight>el.clientWidth));

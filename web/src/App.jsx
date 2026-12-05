@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useStore, get, set, toast } from './store.js';
 import { subscribe } from './api.js';
-import { Director } from './map/director.js';
 import * as player from './ir/player.js';
 import { bootstrap, onServerEvent, selectDistrict, selectVenture, selectListing, goHome } from './actions.js';
 import LeftRail from './panels/LeftRail.jsx';
@@ -11,7 +10,9 @@ import Stage from './ir/Stage.jsx';
 import { Icon } from './ui.jsx';
 import { refreshMe, AccountDock, AuthModal, GuideModal, MyPage, Logo } from './panels/account.jsx';
 import SearchBar from './panels/SearchBar.jsx';
-import { renderMode, runRender, SpaceRender } from './render.jsx';
+const renderMode = new URLSearchParams(location.search).get('render');
+if (renderMode) window.__render = renderMode;
+const SpaceRender = lazy(()=>import('./render.jsx').then(m=>({default:m.SpaceRender})));
 
 function Hud() {
   const hud = useStore((s) => s.hud);
@@ -51,6 +52,7 @@ function Scan() {
 
 export default function App() {
   const mapEl = useRef(null);
+  const deferredMap = useRef(null);
   const [ready, setReady] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const ventures = useStore((s) => s.ventures); const listings = useStore((s) => s.listings); const city = useStore((s) => s.city);
@@ -70,37 +72,50 @@ export default function App() {
     };
     const url = new URL(location.href), q = url.searchParams;
     const spaceLink = q.get('tab') === 'space' && url.hash === '#compare-3d' && !!q.get('venture');
-    const directPanel = spaceLink || (q.get('tab') === 'invest' && url.hash === '#escrow' && !!q.get('venture'));
-    let d = null, closed = false;
-    try {
-      if (renderMode !== 'space') d = new Director(mapEl.current, handlers);
-    } catch (error) {
-      if (renderMode) throw error;
-      mapEl.current.replaceChildren();
-      toast('이 브라우저에서는 3D 지도를 표시할 수 없습니다. 사업 자료와 영상은 열 수 있습니다.');
-    }
-    player.twinRef.current = directPanel ? null : d;
-    window.__twin = d;
+    const directPanel = !renderMode && !!q.get('venture');
+    let d = null, closed = false, timer;
     let off = () => {};
-    const mapLoaded = d?.ready.then(() => {
-      if (closed) return;
-      player.twinRef.current = d;
-      setMapReady(true); set({ view: d.view() });
-      if (directPanel) {
+    const showError = e => { if (!closed) toast('자료를 불러오지 못했습니다. ' + e.message, 'error'); };
+    async function startMap() {
+      if (closed || renderMode === 'space') return;
+      try {
+        const {Director} = await import('./map/director.js');
+        if (closed) return;
+        d = new Director(mapEl.current, handlers);
+        window.__twin = d;
+        await d.ready;
+        if (closed) return;
+        player.twinRef.current = d; setMapReady(true); set({ view:d.view() });
         const { venture, listing, zone } = get();
-        const site = venture ? { ...venture.listing, sigungu: venture.sigungu } : listing;
-        if (site) { d.flySite(site, {zoom:16.4}); if (zone) d.setZone(zone, site); }
+        const site = venture ? {...venture.listing,sigungu:venture.sigungu} : listing;
+        if (site) { d.flySite(site,{zoom:16.4}); if (zone) d.setZone(zone,site); }
+      } catch(error) {
+        if (renderMode) throw error;
+        if (!closed) toast('이 브라우저에서 3D 지도를 열 수 없습니다. 사업 자료와 영상은 열 수 있습니다.');
       }
-    });
-    (async () => {
-      try { await Promise.all([directPanel ? undefined : mapLoaded, bootstrap()]); } catch (e) { toast('자료를 불러오지 못했습니다: ' + e.message, 'error'); }
-      if (closed) return;
-      setReady(true);
-      if (renderMode) { runRender().catch((e) => { window.__renderError = String(e); window.__ready = true; }); return; }
+    }
+    (async()=>{
+      if (directPanel) {
+        setReady(true);
+        const background=()=>{
+          if (!closed) timer=setTimeout(()=>{
+            if (get().stage) deferredMap.current=startMap;
+            else startMap();
+            bootstrap().catch(showError);
+          },1000);
+        };
+        selectVenture(q.get('venture'), {tab:q.get('tab') || undefined,alternativeId:q.get('alt'),
+          conceptId:q.get('concept'),spaceComparison:spaceLink,photoUrl:q.get('photo'),onPrimaryReady:background}).catch(e=>{showError(e);background();});
+      } else {
+        const mapLoaded=startMap();
+        await Promise.all([bootstrap(),mapLoaded]).catch(showError);
+        if (closed) return;
+        setReady(true);
+      }
+      if (renderMode) {
+        import('./render.jsx').then(m=>m.runRender()).catch(e=>{window.__renderError=String(e);window.__ready=true;}); return;
+      }
       off = subscribe(onServerEvent);
-      if (q.get('venture')) selectVenture(q.get('venture'), { tab: q.get('tab') || undefined,
-        ...(q.get('tab') === 'space' && { alternativeId: q.get('alt'), conceptId: q.get('concept'),
-          spaceComparison: url.hash === '#compare-3d', photoUrl: q.get('photo') }) });
       const walletLink = q.get('login') === 'wallet';
       if (walletLink) {
         q.delete('login');
@@ -109,8 +124,16 @@ export default function App() {
       await refreshMe();
       if (walletLink && !get().acct) set(get().me ? { acct: 'me', meTab: 'wallet' } : { acct: 'wallet-login' });
     })();
-    return () => { closed = true; off(); d?.destroy(); };
+    return () => { closed = true; deferredMap.current=null; clearTimeout(timer); off(); d?.destroy(); player.twinRef.current=null; };
   }, []);
+
+  useEffect(() => {
+    if (!stageOn && deferredMap.current) {
+      const resume = deferredMap.current;
+      deferredMap.current = null;
+      resume();
+    }
+  }, [stageOn]);
 
   useEffect(() => { if (ready && mapReady && city) player.twinRef.current?.setCity(city); }, [ready, mapReady, city]);
   useEffect(() => {
@@ -141,7 +164,7 @@ export default function App() {
       <Scan />
       <PlayerBar />
       <Readout />
-      {renderMode === 'space' && <SpaceRender />}
+      {renderMode === 'space' && <Suspense fallback={null}><SpaceRender /></Suspense>}
       {!ready && !renderMode && <div className="boot" aria-busy="true"><div className="boot-logo"><Logo s={56} /></div></div>}
       {toastMsg && <div className={'toast ' + toastMsg.kind} key={toastMsg.at}>{toastMsg.msg}</div>}
     </div>

@@ -9,9 +9,12 @@ import { q, kvGet, now } from '../db.js';
 import * as A from '../auth.js';
 import { challenge, verifyWallet, enroll, walletOrigin } from '../wallet-auth.js';
 import * as F from '../lib/funding.js';
+import { volumeSources, recordComparable } from '../lib/investment-review.js';
 import { escrowDemo } from '../lib/escrow-demo.js';
 import * as G from '../lib/gov.js';
 import * as W from '../lib/work.js';
+import * as B from '../lib/bids.js';
+import { contractDocument, contractSummary, expectedProof, resumeContracts } from '../lib/contract-proof.js';
 import { pilotNoticesFor, recordPilotDay } from '../lib/pilot.js';
 import { pilotOperations, publishResult, savePeriod } from '../lib/pilot-operations.js';
 import { recordPosClosing } from '../lib/pilot-pos.js';
@@ -22,6 +25,8 @@ import { getListing, applyFieldData } from '../lib/listings.js';
 import { callTool } from '../mcp/registry.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((r) => { if (r !== undefined && !res.headersSent) res.json(r); }).catch(next);
+const bidUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 6, fields: 15, fieldSize: 32000 } })
+  .fields([{ name:'deck', maxCount:1 }, { name:'design', maxCount:1 }, { name:'portfolio', maxCount:4 }]);
 const upload = multer({ storage: multer.diskStorage({ destination: config.uploadDir, filename: (req, f, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${path.extname(f.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.jpg'}`) }),
   limits: { fileSize: 12 * 1024 * 1024, files: 8 }, fileFilter: (req, f, cb) => cb(null, /^image\/(jpeg|png|webp)$/.test(f.mimetype)) });
 const E = (status, message) => Object.assign(new Error(message), { status });
@@ -88,6 +93,14 @@ export default function (app) {
     const m = A.requireRole(req, v.id, ['field']);
     return recordPilotDay(v, req.params.day, req.body || {}, m.nickname);
   }));
+  app.get('/api/ventures/:id/demand-evidence', wrap(req => {
+    const v = need(getVentureRaw(req.params.id)), acc = A.access(v.id,A.memberOf(req));
+    return {sources:volumeSources(v,req.query.alternative || v.plan.recommendedId),canEdit:acc.admin || acc.roles.includes('field')};
+  }));
+  app.post('/api/ventures/:id/demand-evidence', wrap(req => {
+    const v = need(getVentureRaw(req.params.id));
+    return {id:recordComparable(v, req.body || {}, A.requireRole(req,v.id,['field']).nickname)};
+  }));
   // ── 모집·예치 ── (열람은 공개)
   app.get('/api/ventures/:id/funding', wrap(async (req) => { const m = A.memberOf(req); const st = need(await F.fundingState(req.params.id));
     return { ...st, access: A.access(req.params.id, m), mine: m ? F.memberPosition(req.params.id, m.id) : null, halt: F.haltInfo(req.params.id), opening: F.openingInfo(req.params.id), changes: F.planChanges(req.params.id),
@@ -102,11 +115,13 @@ export default function (app) {
   }));
   app.post('/api/ventures/:id/deposits', wrap((req) => F.requestDeposit(A.requireMember(req), req.params.id, req.body?.wallet, req.body?.amount)));
   app.post('/api/deposits/:id/submit', wrap((req) => F.submitDeposit(A.requireMember(req), req.params.id, req.body || {})));
-  app.get('/api/ventures/:id/chain', wrap((req) => ({ txs: chain.txList(req.params.id), demo: chain.demoReceipts(req.params.id) })));
+  app.get('/api/ventures/:id/chain', wrap((req) => ({ txs: chain.txList(req.params.id), demo: chain.demoReceipts(req.params.id), contract:contractSummary(req.params.id) })));
+  app.get('/api/ventures/:id/chain/contract.json',wrap((req,res)=>{const body=contractDocument(req.params.id); res.attachment('awarded-contract.json').type('application/json').send(body);}));
+  app.get('/api/ventures/:id/chain/receipts/:signature',wrap(req=>chain.verifyReceipt(req.params.id,req.params.signature,expectedProof)));
   app.get('/api/ventures/:id/spends', wrap((req) => ({ spends: F.listSpends(req.params.id), payouts: F.listPayouts(req.params.id), payees: F.payees(req.params.id).map((p) => ({ name: p.name, role: p.role, wallet: p.wallet, approvedBy: p.approvedBy })), codes: F.CODE_LABEL, budget: F.budgetOf(need(ventureView(req.params.id))) })));
   app.post('/api/ventures/:id/payees', wrap((req) => { const m = A.requireAdmin(req); const { name, wallet, role } = req.body || {}; if (!name || !wallet) throw E(400, '이름과 지갑 주소가 필요합니다');
     F.approvePayee(req.params.id, { name, wallet, role: role || 'vendor' }, m.nickname);
-    for (const code of ({ landlord: ['deposit'], media: ['ad'], supplier: ['restock', 'inventory', 'equipment', 'opening'], vendor: ['interior'] })[role] || []) q.run(`UPDATE spends SET payee_name=?, payee_wallet=? WHERE venture_id=? AND payee_wallet IS NULL AND budget_code=? AND status='conditions_pending'`, name, wallet, req.params.id, code);
+    for (const code of ({ landlord: ['deposit'], media: ['ad'], supplier: ['restock', 'inventory', 'equipment', 'opening'], vendor: [] })[role] || []) q.run(`UPDATE spends SET payee_name=?, payee_wallet=? WHERE venture_id=? AND payee_wallet IS NULL AND budget_code=? AND status='conditions_pending'`, name, wallet, req.params.id, code);
     return { payees: F.payees(req.params.id) }; }));
   app.post('/api/spends/:id/execute', wrap(async (req) => { const s = need(F.getSpend(req.params.id), '지출 없음'); A.requireRole(req, s.ventureId, ['manager']); const r = await F.executeSpend(req.params.id); O.receiveOrder(s.ventureId, s.id); return r; }));
   app.post('/api/ventures/:id/auto-execute', wrap(async (req) => { A.requireInsider(req, req.params.id); return { executed: await W.autoExecute(req.params.id) }; }));
@@ -133,16 +148,51 @@ export default function (app) {
   // ── 진행(현장·공사·채용·광고): 열람은 공개, 입력은 담당자 ──
   app.get('/api/ventures/:id/progress', wrap((req) => { const id = req.params.id; const v = need(ventureView(id)); const m = A.memberOf(req); const acc = A.access(id, m);
     const canPrivate = acc.admin || acc.roles.includes('recruiter');
-    return { access: acc, fieldCheck: v.plan.fieldCheck || null, siteConfirmed: v.plan.siteConfirmed || null, fieldItems: W.FIELD_ITEMS, work: W.listWork(id), reports: W.listReports(id), construction: kvGet(`construction.${id}`, null), readiness: ['construction', 'operating'].includes(v.status) ? W.readiness(id) : null,
+    const reports = W.listReports(id);
+    const construction = kvGet('construction.' + id, null);
+    if (!acc.insider) {
+      for (const report of reports.filter(r => r.kind === 'quote' && r.data)) {
+        const {memberId, wallet, ...description} = report.data;
+        report.data = description;
+        report.author = description.company || '시공 업체';
+      }
+      if (construction?.vendor) {
+        const {memberId, wallet, ...description} = construction.vendor;
+        construction.vendor = description;
+      }
+    }
+    return { access: acc, fieldCheck: v.plan.fieldCheck || null, siteConfirmed: v.plan.siteConfirmed || null, fieldItems: W.FIELD_ITEMS, work: W.listWork(id), reports, construction, readiness: ['construction', 'operating'].includes(v.status) ? W.readiness(id) : null,
       hiring: W.listHiring(id), applicants: acc.insider ? W.listApplicants(id, canPrivate) : [], campaigns: W.listCampaigns(id), adStatus: W.AD_STATUS, staff: A.staffList(id).map((s) => ({ role: s.role, title: s.title, nickname: s.nickname })), halt: F.haltInfo(id) }; }));
   app.post('/api/work/:id/field-check', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); return W.submitFieldCheck(A.requireRole(req, w.ventureId, ['field']), w.id, req.body || {}); }));
   app.post('/api/ventures/:id/construction/plan', wrap(async (req) => { A.requireInsider(req, req.params.id); return { work: await W.planConstruction(req.params.id) }; }));
-  app.post('/api/ventures/:id/quotes', wrap((req) => ({ id: W.submitQuote(A.requireMember(req), req.params.id, req.body || {}) })));
+  app.get('/api/ventures/:id/bids', wrap(req => {
+    const member = A.memberOf(req);
+    const board = B.bidBoard(req.params.id,member);
+    return { ...board, canPropose:board.canPropose && A.access(req.params.id,member).insider };
+  }));
+  app.get('/api/ventures/:id/bids/:bid/files/:file', wrap((req,res) => {
+    const f=need(q.get('SELECT name,mime,bytes,kind FROM bid_files WHERE id=? AND bid_id=? AND venture_id=?',req.params.file,req.params.bid,req.params.id),'입찰 자료가 없습니다.');
+    res.attachment(f.name).type(f.mime).set('X-Content-Type-Options','nosniff');
+    if (req.query.view==='1' && (f.mime.startsWith('image/') || f.mime==='application/pdf'))
+      res.set('Content-Disposition',res.get('Content-Disposition').replace(/^attachment/,'inline'));
+    res.send(Buffer.from(f.bytes));
+  }));
+  app.post('/api/ventures/:id/quotes', (req,res,next) => {
+    const member = A.requireMember(req);
+    bidUpload(req,res,e => {
+      if (e) return next(E(400, '업체 IR과 설계안은 각 1개, 포트폴리오는 4개까지 올릴 수 있습니다. 파일당 최대 12MB입니다.'));
+      B.readBidFiles(req.files).then(files=>B.submitBid(member,req.params.id,req.body || {},files)).then(id=>res.json({id})).catch(next);
+    });
+  });
+  app.post('/api/ventures/:id/bids/:bid/confirm', wrap(req => {
+    B.confirmBid(A.requireMember(req),req.params.id,req.params.bid,req.body?.wallet);
+    return {ok:true};
+  }));
   app.post('/api/ventures/:id/vendor-proposal', wrap((req) => { A.requireInsider(req, req.params.id); return W.proposeVendor(req.params.id); }));
   app.post('/api/work/:id/report', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); const m = A.requireRole(req, w.ventureId, ['vendor', 'manager', 'field']); return { id: W.progressReport(m, A.rolesOf(w.ventureId, m.id)[0]?.role || 'admin', w.id, req.body || {}) }; }));
   app.post('/api/work/:id/inspection-request', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); return W.requestInspection(A.requireRole(req, w.ventureId, ['vendor']), w.id, req.body?.note); }));
-  app.post('/api/work/:id/inspection', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); return W.recordInspection(A.requireRole(req, w.ventureId, ['field', 'manager']), w.id, req.body || {}); }));
-  app.post('/api/work/:id/done', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); const m = A.requireRole(req, w.ventureId, [w.assigneeRole]); return W.updateWork(w.id, { status: 'done', assignee: m.nickname, result: { ...(w.result || {}), note: req.body?.note || '', doneAt: now() } }); }));
+  app.post('/api/work/:id/inspection', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); const member=A.requireRole(req,w.ventureId,['field','manager']); const role=A.rolesOf(w.ventureId,member.id).find(r=>['field','manager'].includes(r.role))?.role || member.role; return W.recordInspection(member,w.id,req.body || {},role); }));
+  app.post('/api/work/:id/done', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); const m = A.requireRole(req, w.ventureId, [w.assigneeRole]); if (w.kind==='construction') throw E(409,'시공 공정은 검수 결과로 완료합니다.'); return W.updateWork(w.id, { status: 'done', assignee: m.nickname, result: { ...(w.result || {}), note: req.body?.note || '', doneAt: now() } }); }));
   // 매물 자료 등록(현장 담당·운영자): 사진·도면·임대 조건 → 트윈 공간 자료
   app.post('/api/listings/:id/field', wrap((req) => { const l = need(getListing(req.params.id), '매물 없음'); const m = A.requireMember(req);
     const v = q.all('SELECT id, plan FROM ventures').find((x) => JSON.parse(x.plan || '{}').listingId === l.id);
@@ -183,5 +233,16 @@ export default function (app) {
   app.post('/api/admin/test-venture', wrap(async (req) => { A.requireAdmin(req); const { cloneForTest } = await import('../lib/ventures.js'); return { ventureId: cloneForTest(req.body?.from, req.body?.label, req.body?.keepConcept === true) }; }));
   app.get('/api/admin/code-hint', wrap(() => ({ file: 'data/keys/admin-code.txt' })));
 
-  setInterval(() => { G.closeExpired().catch(() => {}); F.sweepPlanChanges().catch(() => {}); }, 60000).unref();
+  let sweeping = false;
+  const sweep = async () => {
+    if (sweeping) return;
+    sweeping = true;
+    try {
+      for (const job of [G.closeExpired, B.resumeBidDecisions, resumeContracts, F.sweepFundingDeadlines, F.sweepPlanChanges, F.resumeRefunds]) {
+        try { await job(); } catch (e) { console.error('모집·의결 재확인',e.message); }
+      }
+    } finally { sweeping = false; }
+  };
+  sweep();
+  setInterval(sweep, 60000).unref();
 }

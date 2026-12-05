@@ -1,6 +1,7 @@
 // IR 슬라이드(화면용). 같은 자료로 PPT도 만든다(server/lib/deck.js).
 import { manwon, profitLabel, won } from '@shared/model.js';
 import { M, Tag } from '../ui.jsx';
+import BudgetBreakdown from '../BudgetBreakdown.jsx';
 
 const Row = ({ label, v, strong, note, i = 0, sign }) => (
   <div className={'sl-row' + (strong ? ' strong' : '')} style={{ '--i': i }}>
@@ -9,18 +10,13 @@ const Row = ({ label, v, strong, note, i = 0, sign }) => (
 );
 
 function Budget({ s }) {
-  const max = s.target;
   return (
     <div className="sl-budget">
       <div className="sl-cols">
         <div><h5>예상 설립비</h5>{s.setupItems.map((x, i) => <Row key={x.code} label={x.label} v={x.amount} i={i} note={s.flags?.[x.code] === 'assumed' ? '가정' : null} />)}<Row label="설립비 합계" v={s.setup} strong i={6} /></div>
         <div><h5>초기 운영자금</h5>{s.opexItems.filter((x) => x.amount > 0).map((x, i) => <Row key={x.code} label={x.label} v={x.amount} i={i + 2} />)}<Row label="운영자금 합계" v={s.opex} strong i={9} /></div>
       </div>
-      <div className="sl-stack">
-        {[['예상 설립비', s.setup, 'a'], ['초기 운영자금', s.opex, 'b'], ['예비비 30%', s.reserve, 'c']].map(([l, v, k], i) => (
-          <div key={k} className={'seg ' + k} style={{ '--w': `${(v / max) * 100}%`, '--i': i }}><span>{l}</span><b className="num">{manwon(v)}</b></div>
-        ))}
-      </div>
+      <BudgetBreakdown budget={s} />
       <div className="sl-total"><span className="mono">{s.formula}</span><b className="num">{manwon(s.target)}</b></div>
       {s.rentNote && <p className="sl-note">임대 조건: {s.rentNote}</p>}
     </div>
@@ -127,7 +123,7 @@ const Counter = ({ s }) => (
 
 const Funding = ({ s }) => (
   <div className="sl-funding">
-    <div className="sl-stack">{[['예상 설립비', s.setup, 'a'], ['초기 운영자금', s.opex, 'b'], ['예비비 30%', s.reserve, 'c']].map(([l, v, k], i) => <div key={k} className={'seg ' + k} style={{ '--w': `${(v / s.target) * 100}%`, '--i': i }}><span>{l}</span><b className="num">{manwon(v)}</b></div>)}</div>
+    <BudgetBreakdown budget={s} />
     <div className="sl-total"><span>총 모집 목표</span><b className="num">{manwon(s.target)}</b></div>
     <dl className="terms"><div><dt>개인 최소 참여금</dt><dd>{s.minContribution ? manwon(s.minContribution) : '미정'}</dd></div><div><dt>모집 기한</dt><dd>{s.deadline || '미정'}</dd></div><div><dt>플랫폼 수수료</dt><dd>{s.feeRate != null ? `${s.feeRate * 100}%` : '미정'}</dd></div></dl>
     {s.note && <p className="sl-note">{s.note}</p>}

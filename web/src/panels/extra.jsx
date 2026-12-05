@@ -9,14 +9,24 @@ import { parseDemoDeposit } from '@shared/escrow-demo.js';
 import * as wallet from '../wallet.js';
 import { AuthBox, WalletBox, refreshMe } from './account.jsx';
 import EscrowDemo from './EscrowDemo.jsx';
+import SolanaReceipt from './SolanaReceipt.jsx';
+import InteriorBids from './InteriorBids.jsx';
+import BudgetBreakdown, { ReserveHelp } from '../BudgetBreakdown.jsx';
 
 const pct = (x) => `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`;
 function useData(path, evKeys = []) {
-  const [data, setData] = useState(null); const [error, setError] = useState(null);
+  const [snapshot, setSnapshot] = useState(null);
   const tick = useStore((s) => evKeys.map((k) => s.ev?.[k] || 0).join(',')); const me = useStore((s) => s.me?.id);
-  const load = useCallback(() => api(path).then((d) => { setData(d); setError(null); }, (e) => setError(e)), [path]);
-  useEffect(() => { load(); }, [load, tick, me]);
-  return [data, load, error];
+  const scope=JSON.stringify([path,me]), request=useRef(0);
+  const load = useCallback(async () => {
+    const n=++request.current;
+    try { const data=await api(path); if (n===request.current) setSnapshot({scope,data,error:null}); }
+    catch(error) {
+      if (n===request.current) setSnapshot(previous=>({scope,data:previous?.scope===scope?previous.data:null,error}));
+    }
+  },[path,scope]);
+  useEffect(() => { load(); return ()=>{request.current++;}; }, [load,tick]);
+  return snapshot?.scope===scope?[snapshot.data,load,snapshot.error]:[null,load,null];
 }
 const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message + (e.action ? ` — ${e.action}` : ''), 'error'); return null; } };
 const KIND = { refund: '환급', surplus_return: '초과 자본 반환', distribution: '영업 수익 분배', withdrawal: '철회 반환', liquidation: '종료 정산' };
@@ -34,18 +44,20 @@ const Thumbs = ({ photos = [] }) => photos.length ? <div className="thumbs">{pho
 // ── 참여 ────────────────────────────────────────────────────────────────────
 function Invest({ v }) {
   const planKey = [v.id, v.planVersion, v.active?.alternativeId, v.active?.conceptId, v.active?.target].join('/');
-  return <><EscrowDemo key={planKey} v={v}/><LiveFunding v={v}/></>;
+  const [showFunding,setShowFunding]=useState(()=>location.hash!=='#escrow');
+  const replay=<EscrowDemo key={planKey} v={v} onClose={()=>setShowFunding(true)}/>;
+  return showFunding ? <LiveFunding v={v} replay={replay}/> : replay;
 }
-function LiveFunding({ v }) {
+function LiveFunding({ v, replay }) {
   const me = useStore((s) => s.me);
-  const [f, reload] = useData(`/api/ventures/${v.id}/funding`, ['funding', 'gov']);
+  const [f, reload, fundingError] = useData(`/api/ventures/${v.id}/funding`, ['funding', 'gov']);
   const [sp] = useData(`/api/ventures/${v.id}/spends`, ['funding', 'gov', 'work']);
-  const [tx, refreshReceipts] = useData(`/api/ventures/${v.id}/chain`, ['funding']);
+  const [tx, refreshReceipts, receiptError] = useData(`/api/ventures/${v.id}/chain`, ['funding','gov','work']);
   const [network, refreshNetwork, networkError] = useData('/api/chain', ['funding']);
   const [checking, setChecking] = useState(false);
   const [opening, setOpening] = useState(false);
   const [amount, setAmount] = useState(''); const [step, setStep] = useState(''); const [terms, setTerms] = useState({ min: 100000, days: 30 });
-  if (!f) return <Skeleton />;
+  if (!f) return <>{fundingError?<p role="alert">모집 정보를 불러오지 못했습니다. <button className="link" onClick={reload}>다시 열기</button></p>:<Skeleton />}{replay}</>;
   const open = !!f.round; const min = f.round?.terms?.minContribution || f.terms?.minContribution;
   const extraUnits = Number(String(amount).replaceAll(',', '')) / (f.round?.terms?.unitPrice || 1);
   const totalUnits = (f.positions || []).reduce((total, p) => total + (p.units ?? p.amount), 0);
@@ -63,6 +75,10 @@ function LiveFunding({ v }) {
     <>
       <Sheet label="Solana 네트워크" title={network?.cluster === 'devnet' ? 'Solana Devnet' : network?.cluster === 'localnet' ? '로컬 테스트 원장' : '네트워크 상태'}
         right={<button className="btn sm" disabled={checking} onClick={async () => { setChecking(true); try { await Promise.all([refreshNetwork(), refreshReceipts(), reload()]); } finally { setChecking(false); } }}><Icon n="refresh" s={13} />{checking ? '확인 중' : '새로고침'}</button>}>
+        <p className="note">참여자가 지갑으로 서명하면 테스트 KRWT가 이 사업의 Solana 금고에 모입니다. 신규 시공 입찰에서는 참여자 투표로 선정된 견적의 해시를 금고 지갑이 서명합니다. 현장 담당자가 공정을 승인하면 서버가 지급 조건을 확인하고, 금고에서 업체 지갑으로 이체합니다. 모집 미달 환급도 Solana 이체로 기록됩니다.</p>
+        {tx?.contract && <div className="solana-contract"><b>{tx.contract.company} · 낙찰 계약</b><p>{tx.contract.amount.toLocaleString('ko-KR')} KRWT · {tx.contract.receipt?.status==='confirmed'?'금고 지갑 서명 기록됨':tx.contract.receipt?.status==='ledger_reset'?'이전 원장에 등록됨':'원장 등록 대기'}</p>
+          <a className="bid-file" href={'/api/ventures/'+v.id+'/chain/contract.json'} download>계약 원문과 첨부 해시 내려받기</a>
+          {tx.contract.receipt?.status==='confirmed' && <SolanaReceipt ventureId={v.id} transfer={tx.contract.receipt}/>}</div>}
         <p className="note" role="status">{networkError ? '네트워크 상태를 불러오지 못했습니다.' : network?.reason || (network?.ready ? '지갑 서명으로 테스트 KRWT를 사업 금고에 예치할 수 있습니다.' : '연결 상태를 확인하고 있습니다.')}</p>
         {network?.rpcReachable && <div className="note mono">RPC 연결됨 · 슬롯 {network.slot.toLocaleString('ko-KR')}</div>}
         {network?.cluster === 'devnet' && <dl className="defs solana-accounts">
@@ -90,7 +106,7 @@ function LiveFunding({ v }) {
           <div><dt>반환 진행</dt><dd>{manwon(f.refunded)} 반환 완료 {f.refunded >= f.halt.refundTotal ? '— 전액 완료' : '— 처리 중'}</dd></div></dl>
         <p className="note">{f.halt.note} 이 사업의 예치금은 다른 부지로 자동 이동하지 않습니다.</p></Sheet>}
       <Sheet no="01" label="모집 현황" title={`총 모집 목표 ${manwon(f.target)}`}>
-        <div className="sl-stack">{[['예상 설립비', f.breakdown.setup, 'a'], ['초기 운영자금', f.breakdown.opex, 'b'], ['추가 30% 예비비', f.breakdown.reserve, 'c']].map(([l, val, k], i) => <div key={k} className={'seg ' + k} style={{ '--w': `${(val / f.breakdown.target) * 100}%`, '--i': i }}><span>{l}</span><b className="num">{manwon(val)}</b></div>)}</div>
+        <BudgetBreakdown budget={f.breakdown} />
         <p className="note mono">{f.breakdown.formula}</p>
         <div className="raise"><div className="raise-bar"><i style={{ '--w': `${Math.min(100, (f.raised / f.target) * 100)}%` }} /></div>
           <div className="raise-nums"><span>현재 모집액<b className="num">{manwon(f.raised)}</b></span><span>남은 금액<b className="num">{manwon(f.remaining)}</b></span><span>참여 회원<b className="num">{f.members}명</b></span></div></div>
@@ -139,17 +155,20 @@ function LiveFunding({ v }) {
         <div><dt>반환한 초과 자본</dt><dd><b className="num">{manwon(f.opening.surplus)}</b></dd></div></dl><p className="note mono">{f.opening.formula}</p><p className="note">이 반환은 영업 수익이 아니라 자본 반환입니다. 반환 후에도 참여자 사이의 비율은 그대로입니다.</p></Sheet>}
       {sp?.spends.length > 0 && <Sheet no="05" label="자금 집행 내역" title={`집행 ${manwon(f.spent)} · 집행 대기 ${sp.spends.filter((s) => s.status === 'conditions_pending').length}건`}>
         <ul className="spends">{sp.spends.map((s) => <li key={s.id} className={s.status}><header><St s={s.status} /><b>{s.title}</b><em className="num">{manwon(s.amount)}</em></header>
-          <p className="mono">{s.budgetLabel} · 수취 {s.payeeName}{s.payeeWallet ? ` (${s.payeeWallet.slice(0, 6)}…)` : ' — 지갑 미승인'}</p>
+          <p className="mono">{s.budgetCode === 'reserve' ? <ReserveHelp budget={f.breakdown} /> : s.budgetLabel} · 수취 {s.payeeName}{s.payeeWallet ? ` (${s.payeeWallet.slice(0, 6)}…)` : ' — 지갑 미승인'}</p>
           <ul className="conds">{s.conditions.map((c, i) => <li key={i} className={c.met ? 'met' : ''}><Icon n={c.met ? 'check' : 'warn'} s={12} />{c.label}{c.detail && <small>{c.detail}</small>}</li>)}</ul>
           {s.explorer && <a className="link" href={s.explorer} target="_blank" rel="noreferrer">체인 기록 <Icon n="ext" s={11} /></a>}{s.error && <p className="neg">{s.error}</p>}</li>)}</ul>
         <p className="note">AI의 설명만으로 돈을 보내지 않습니다. 승인 예산·승인된 수취인·현장 확인·의결·검수 조건이 모두 기록으로 확인된 지출만 집행됩니다.</p>
         {me?.role === 'admin' && <PayeeForm vid={v.id} />}</Sheet>}
-      {tx && <Sheet label="온체인 거래 영수증">{tx.txs.length ? <ul className="rows txs">{tx.txs.slice(0, 30).map((t) => <li key={t.signature}>
+      {replay}
+      {receiptError && <p role="alert">거래 목록을 불러오지 못했습니다. <button className="link" onClick={refreshReceipts}>다시 조회</button></p>}
+      {tx && <Sheet label="이 사업의 Solana 거래 영수증">{tx.txs.length ? <ul className="rows txs">{tx.txs.slice(0, 30).map((t) => <li key={t.signature}>
         <St s={t.status === 'ledger_reset' ? '원장 초기화 전' : t.status} />
-        <Tag>{({ escrow_open:'금고 개설', deposit: '예치', spend: '지출', revenue_in: '매출 입금', restore: '잔액 복구', liability: '채무 지급', asset_proceeds: '자산 처분', ...KIND })[t.kind] || t.kind}</Tag>
-        <b className="num">{t.amount?.toLocaleString('ko-KR')} KRWT</b>
+        <Tag>{({ contract_award:'낙찰 계약 등록', escrow_open:'금고 개설', deposit: '예치', spend: '지출', revenue_in: '매출 정산용 테스트 KRWT 발행', restore: '로컬 잔액 복구', liability: '채무 지급', asset_proceeds: '처분 대금 반영용 테스트 KRWT 발행', ...KIND })[t.kind] || t.kind}</Tag>
+        {!['contract_award','escrow_open'].includes(t.kind) && <b className="num">{t.amount?.toLocaleString('ko-KR')} KRWT</b>}
         {t.slot != null && <small>슬롯 {t.slot.toLocaleString('ko-KR')}</small>}
         {t.explorer ? <a className="link" href={t.explorer} target="_blank" rel="noreferrer">Devnet 거래 보기 <Icon n="ext" s={12} /></a> : <span title={t.signature} className="mono">{t.signature.slice(0, 14)}…</span>}
+        {t.verifiable && <SolanaReceipt ventureId={v.id} transfer={t}/>}
       </li>)}</ul> : <p className="note">이 사업의 예치·환급 거래가 확인되면 여기에 영수증이 표시됩니다.</p>}</Sheet>}
     </>
   );
@@ -171,9 +190,9 @@ function ProposalCard({ p, reload }) {
       <h5>{p.title}</h5><p className="prose pre">{p.body}</p>
       <ul className="opts">{p.options.map((o) => <li key={o.id} className={(p.myVote === o.id ? 'mine ' : '') + (p.result?.chosen?.id === o.id ? 'won' : '')}>
         <button disabled={!voting} onClick={() => act(() => post(`/api/proposals/${p.id}/vote`, { optionId: o.id }), '투표했습니다').then(reload)}>
-          <b>{o.label}</b>{o.detail && <span>{o.detail}</span>}<em>{o.cost ? `예상 비용 ${manwon(o.cost)}` : '비용 없음'}{o.impact ? ` · ${o.impact}` : ''}</em>
+          <b>{o.label}</b>{o.detail && <span>{o.detail}</span>}<em>{o.cost ? (p.kind==='vendor_select'?'시공 견적 '+o.cost.toLocaleString('ko-KR')+'원':`예상 비용 ${manwon(o.cost)}`) : '비용 없음'}{o.impact ? ` · ${o.impact}` : ''}</em>
           <i className="vote-bar" style={{ '--w': `${(p.tally.counts[o.id] / max) * 100}%` }} /><strong className="num">{p.tally.counts[o.id]}표</strong>
-        </button></li>)}</ul>
+        </button>{p.kind==='vendor_select' && o.id!=='reopen' && <a className="bid-file" target="_blank" rel="noreferrer" href={'/?venture='+encodeURIComponent(p.ventureId)+'&tab=bids#bid-'+encodeURIComponent(o.id)}>이 업체의 견적·IR 자료 보기</a>}</li>)}</ul>
       <p className="note mono">{p.rule.basis} · {p.rule.text} · 투표 {p.tally.voted}/{p.tally.eligible}명 · 마감 {fmtTime(p.closesAt)}{p.myVote ? ' · 내 선택 완료(변경 가능)' : ''}</p>
       {p.execution && <p className={'exec ' + p.execution.status}><b>실행 {p.execution.status === 'done' ? '완료' : '실패'}</b>{p.execution.summary || p.execution.error}</p>}
       <ul className="cmts">{p.comments.map((x) => <li key={x.id}><b>{x.author}</b>{x.body}<time className="mono">{fmtTime(x.createdAt)}</time></li>)}</ul>
@@ -221,7 +240,7 @@ function FieldForm({ w, reload }) {
 }
 function Progress({ v }) {
   const [d, reload] = useData(`/api/ventures/${v.id}/progress`, ['work', 'gov', 'funding']);
-  const me = useStore((s) => s.me); const [q, setQ] = useState({}); const [rep, setRep] = useState({}); const [photos, setPhotos] = useState([]);
+  const me = useStore((s) => s.me); const [rep, setRep] = useState({}); const [photos, setPhotos] = useState([]);
   if (!d) return <Skeleton />;
   const roles = d.access.roles; const is = (r) => d.access.admin || roles.includes(r);
   const cur = STAGE_IDX[v.status] ?? 0;
@@ -243,17 +262,16 @@ function Progress({ v }) {
       {(con.length > 0 || v.status === 'construction') && <Sheet no="03" label="공사" title={d.construction?.completedAt ? '공사 완료 — 공동 창업 준비 완료' : con.length ? `공정 ${con.filter((w) => w.result?.inspection === 'passed').length}/${con.length} 검수 통과` : 'AI가 공사 일정을 작성하는 중'}>
         {d.construction?.vendor && <p className="note">시공: {d.construction.vendor.company} · 계약 {manwon(d.construction.contractTotal)} (기획 견적 {manwon(d.construction.quoteTotal)})</p>}
         <ol className="phases">{con.map((w) => <li key={w.id} className={w.result?.inspection === 'passed' ? 'done' : w.status}>
-          <header><b>{w.title}</b><span className="mono">예정 {fmtDate(w.dueAt)}</span><St s={w.result?.inspection === 'passed' ? 'paid' : w.status === 'inspection' ? 'requested' : w.status === 'in_progress' ? 'approved' : 'pending'} /></header><p>{w.detail}</p>
+          <header><b>{w.title}</b><span className="mono">예정 {fmtDate(w.dueAt)}</span><Tag>{w.result?.inspection === 'passed' ? '검수 통과' : w.status === 'inspection' ? '검수 대기' : w.result?.inspection === 'failed' ? '보완 요청' : w.status === 'in_progress' ? '시공 중' : '시공 예정'}</Tag></header><p>{w.detail}</p>
           {is('vendor') && w.result?.inspection !== 'passed' && <div className="row-actions"><button className="btn sm" onClick={() => setRep({ id: w.id })}>진행 보고</button><button className="btn sm" onClick={() => act(() => post(`/api/work/${w.id}/inspection-request`, {}), '검수를 요청했습니다').then(reload)}>검수 요청</button></div>}
-          {is('field') && w.status === 'inspection' && <div className="row-actions"><button className="btn sm accent" onClick={() => act(() => post(`/api/work/${w.id}/inspection`, { passed: true, note: '검수 통과' }), '검수 통과 — 조건이 맞는 대금이 지급됩니다').then(reload)}>검수 통과</button><button className="btn sm" onClick={() => act(() => post(`/api/work/${w.id}/inspection`, { passed: false, note: '보완 필요' })).then(reload)}>보완 요청</button></div>}
+          {(is('field') || is('manager')) && w.status === 'inspection' && <div className="row-actions"><button className="btn sm accent" onClick={() => act(() => post(`/api/work/${w.id}/inspection`, { passed: true, note: '검수 통과' }), '검수 통과 — 조건이 맞는 대금이 지급됩니다').then(reload)}>검수 통과</button><button className="btn sm" onClick={() => act(() => post(`/api/work/${w.id}/inspection`, { passed: false, note: '보완 필요' })).then(reload)}>보완 요청</button></div>}
           {rep.id === w.id && <div className="role-form"><label>작업 내용<input value={rep.body || ''} onChange={(e) => setRep({ ...rep, body: e.target.value })} /></label><div className="grid2"><label>비용 변동(원)<input value={rep.costDelta || ''} onChange={(e) => setRep({ ...rep, costDelta: e.target.value })} /></label><label>일정 변동(일)<input value={rep.daysDelta || ''} onChange={(e) => setRep({ ...rep, daysDelta: e.target.value })} /></label></div><Photos value={photos} onChange={setPhotos} />
             <button className="btn sm accent" onClick={() => act(() => post(`/api/work/${w.id}/report`, { body: rep.body, photos, takenAt: new Date().toISOString(), costDelta: Number(rep.costDelta) || 0, daysDelta: Number(rep.daysDelta) || 0, kind: Number(rep.costDelta) || Number(rep.daysDelta) ? 'change' : 'progress' }), '보고를 올렸습니다').then(() => { setRep({}); setPhotos([]); reload(); })}>보고 올리기</button></div>}
         </li>)}</ol>
         {Object.keys(days).length > 0 && <><h5>하루 단위 진행 기록</h5>{Object.entries(days).map(([day, list]) => <details key={day} className="day"><summary><b className="mono">{day}</b> 보고 {list.length}건 · 사진 {list.reduce((s, r) => s + r.photos.length, 0)}장</summary>{list.map((r) => <div key={r.id} className="day-item"><p><Tag>{({ progress: '진행', change: '변경', inspection_request: '검수 요청', inspection_result: '검수 결과' })[r.kind]}</Tag> <b>{r.data?.phase || con.find((w) => w.id === r.workItemId)?.title}</b> — {r.body} <span className="mono">{r.author} · 촬영·보고 {fmtTime(r.takenAt)}</span></p><Thumbs photos={r.photos} /></div>)}</details>)}
           <p className="note">최신 보고 시점: {lastReport ? fmtTime(lastReport.takenAt) : '아직 진행 보고 없음'}. 새 사진이 없는 날은 이 시점의 기록이 최신입니다.</p></>}
         {quotes.length > 0 && <><h5>업체 견적</h5><ul className="rows">{quotes.map((r) => <li key={r.id}><b>{r.data.company}</b><b className="num">{manwon(r.data.amount)}</b><span>{r.data.days}일 · {r.body}</span></li>)}</ul></>}
-        {is('vendor') && !d.construction?.vendor && <div className="role-form"><b>업체: 견적 제출</b><div className="grid2"><label>견적 금액(원)<input value={q.amount || ''} onChange={(e) => setQ({ ...q, amount: e.target.value })} /></label><label>공사 기간(일)<input value={q.days || ''} onChange={(e) => setQ({ ...q, days: e.target.value })} /></label></div><label>업체명<input value={q.company || ''} onChange={(e) => setQ({ ...q, company: e.target.value })} /></label><label>범위<input value={q.scope || ''} onChange={(e) => setQ({ ...q, scope: e.target.value })} /></label>
-          <button className="btn sm accent" onClick={() => act(() => post(`/api/ventures/${v.id}/quotes`, { ...q, amount: Number(q.amount), days: Number(q.days), wallet: me.wallet?.address }), '견적을 제출했습니다').then(reload)}>견적 제출</button></div>}
+        <button className="btn sm" onClick={()=>set({tab:'bids'})}>시공 입찰 열기</button>
         {d.access.insider && quotes.length > 0 && !d.construction?.vendor && <button className="btn sm" onClick={() => act(() => post(`/api/ventures/${v.id}/vendor-proposal`, {}), '업체 선정 안건을 올렸습니다')}>견적 비교 안건 올리기</button>}
       </Sheet>}
       {d.readiness && <Sheet no="04" label="개업 준비 상태"><ul className="ready">{d.readiness.map((r) => <li key={r.key} className={r.ok ? 'ok' : ''}><Icon n={r.ok ? 'check' : 'warn'} s={14} /><b>{r.label}</b><span>{r.detail}</span></li>)}</ul>
@@ -371,6 +389,7 @@ function Operations({ v }) {
 
 export const extraTabs = [
   { key: 'invest', label: '참여', Component: Invest },
+  { key: 'bids', label: '시공 입찰', Component: InteriorBids },
   { key: 'community', label: '커뮤니티', Component: Community },
   { key: 'progress', label: '진행', Component: Progress },
   { key: 'ops', label: '운영', Component: Operations },

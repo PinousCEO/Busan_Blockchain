@@ -32,7 +32,7 @@ test('운영 담당자와 참여자가 사용하는 화면', async (t) => {
   const listing = saveListing({ id: 'ui-site', title: '검증용 매장', provider: 'test', sigungu: '남구', address: '검증용 주소',
     lat: 35.13, lng: 129.09, monthlyRent: { value: 400000 }, deposit: { value: 5000000 }, areaM2: { value: 39.6 },
     floor: { value: 1 }, status: {}, evidence: [], photos: [], roadview: {} });
-  const plan = { listingId: listing.id, recommendedId: 'a', isTest: true, alternatives: [{ id: 'a', name: '검증 매장', typeId: 'banchan', concepts: [] }] };
+  const plan = { listingId: listing.id, recommendedId: 'a', isTest: true, alternatives: [{ id: 'a', name: '검증 매장', typeId: 'banchan', recommendedConceptId:'basic', concepts: [{id:'basic',name:'검증 가안',tierId:'standard',costMultiplier:1,palette:{},features:[]}] }] };
   q.run('INSERT INTO ventures(id,name,sigungu,lat,lng,plan,plan_version,status,created_at) VALUES(?,?,?,?,?,?,1,?,?)',
     id, '화면 검증 사업', '남구', 35.13, 129.09, JSON.stringify(plan), 'ir_open', now());
   const admin = join('운영검증', 'test-local'), field = join('현장검증', 'test-local'), member = join('참여검증', 'test-local');
@@ -178,10 +178,11 @@ test('운영 담당자와 참여자가 사용하는 화면', async (t) => {
     q.run("INSERT INTO hiring(id,venture_id,role,plan,status,created_at) VALUES('ui-hiring',?,?,?,'posting',?)",
       id, '매장 직원', JSON.stringify({ count: 1, hours: '오전', wage_monthly: 2200000 }), now());
     await operator.goto(url('progress'));
-    await operator.waitForSelector('.role-form input');
-    await fill(operator, '견적 금액(원)', 1200000); await fill(operator, '공사 기간(일)', 2);
-    await fill(operator, '업체명', '검증 시공'); await fill(operator, '범위', '벽체 마감');
-    await click(operator, '견적 제출'); await has(operator, '.rows', '검증 시공');
+    await click(operator,'시공 입찰 열기');await operator.waitForSelector('.bid-form');
+    await operator.locator('.bid-form [name=amount]').fill('1200000');await operator.locator('.bid-form [name=days]').fill('2');
+    await operator.locator('.bid-form [name=company]').fill('검증 시공');await operator.locator('.bid-form [name=scope]').fill('벽체 마감');
+    await operator.locator('.bid-form button').click();await has(operator,'.bid-list','검증 시공');
+    await operator.goto(url('progress'));
     await click(operator, '진행 보고'); await fill(operator, '작업 내용', '검증 벽체 마감 완료'); await click(operator, '보고 올리기');
     await has(operator, '.day-item', '검증 벽체 마감 완료');
     await fill(operator, '표시 이름', '검증 지원자'); await fill(operator, '희망 급여', 2200000);
