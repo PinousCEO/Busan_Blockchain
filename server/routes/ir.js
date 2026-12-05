@@ -11,6 +11,8 @@ import { kvGet } from '../db.js';
 import { commonScript, commonList } from '../lib/common.js';
 import { callTool } from '../mcp/registry.js';
 import { startTask, finishTask, failTask } from '../tasks.js';
+import { requireRole } from '../auth.js';
+import { publishComparison } from '../lib/photo-comparison.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const running = new Set();
@@ -22,6 +24,14 @@ export default function (app) {
     const { photo_url, alternative_id, concept_id, wall, aspect_ratio } = req.body || {};
     res.json(await callTool('digital-twin', 'compare_listing_photo',
       { venture_id: req.params.id, alternative_id, concept_id, photo_url, wall, aspect_ratio }, { silent: true }));
+  }));
+  app.post('/api/ventures/:id/photo-comparison/prepare', wrap(async (req, res) => {
+    res.json(await callTool('digital-twin', 'prepare_listing_photo', { ...req.body, venture_id: req.params.id },
+      { silent: true, requireField: id => requireRole(req, id, ['field']) }));
+  }));
+  app.post('/api/ventures/:id/photo-comparison/publish', wrap(async (req, res) => {
+    requireRole(req, req.params.id, ['field']);
+    res.json(publishComparison({ ...req.body, venture_id: req.params.id }));
   }));
 
   app.get('/api/ventures/:id/ir', (req, res) => {

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { planFor, bounds, buildShell, buildFacade, conceptFurniture, CURRENT_LOOK, conceptLook } from './build.js';
+import { planFor, bounds, buildShell, buildFacade, conceptFurniture, fixtureBounds, CURRENT_LOOK, conceptLook } from './build.js';
 
 function disposeObjects(root) {
   const geometries = new Set(), materials = new Set(), textures = new Set();
@@ -18,7 +18,7 @@ function disposeObjects(root) {
   geometries.forEach((g) => g.dispose());
 }
 
-export function SpacePreview({ url, listing, alt, label }) {
+export function SpacePreview({ url, listing, alt, label, concept }) {
   const [missing, setMissing] = useState(false);
   const plan = planFor(listing, alt?.assumptions?.areaM2);
   const b = bounds(plan);
@@ -26,9 +26,14 @@ export function SpacePreview({ url, listing, alt, label }) {
   return (
     <figure className="space-twin space-preview">
       {missing ? <svg viewBox={[b.x0 - 1, b.y0 - 1, b.w + 2, b.d + 2].join(' ')} role="img" aria-label={plan.assumed ? '면적 기준 예상 평면' : '등록된 평면'}>
-        {plan.rooms.map((room, i) => <polygon key={i} points={room.polygon.map(p => p.join(',')).join(' ')} />)}
+        <g transform={`translate(0 ${b.y0 + b.y1}) scale(1 -1)`}>
+          {plan.rooms.map((room, i) => <polygon key={i} points={room.polygon.map(p => p.join(',')).join(' ')} />)}
+          {concept && fixtureBounds(plan, alt, concept).map(([x0,,z0,x1,,z1], i) =>
+            <rect key={i} x={b.cx + x0} y={b.cy - z1} width={x1 - x0} height={z1 - z0}
+              fill={concept.palette.counter} stroke={concept.palette.accent} strokeWidth=".035" />)}
+        </g>
       </svg> : <img src={url} alt={label + ' 조감도'} onError={() => setMissing(true)} />}
-      <figcaption>{missing ? (plan.assumed ? '면적 기준 예상 평면' : '등록된 평면') : '저장된 조감도'}{area != null && ' · ' + area + '㎡'}</figcaption>
+      <figcaption>{missing ? (concept ? label + ' · 집기 배치 평면' : '현재 평면') : '저장된 조감도'} · {plan.assumed ? '면적 기준 가안' : '등록 도면'}{area != null && ' · ' + area + '㎡'}</figcaption>
     </figure>
   );
 }
@@ -83,7 +88,8 @@ export default function SpaceTwin({ listing, alt, concept, mode = 'concept', pre
     st.current = { renderer, camera, controls, root, requestDraw };
     const resize = () => {
       const w = el.clientWidth || 800, h = el.clientHeight || 500;
-      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); requestDraw();
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+      st.current.fitView?.(); requestDraw();
     };
     const ro = new ResizeObserver(resize); ro.observe(el); resize();
     return () => {
@@ -149,18 +155,36 @@ export default function SpaceTwin({ listing, alt, concept, mode = 'concept', pre
     const s = st.current;
     if (!s.shell) return;
     const b = s.shell.userData.b;
-    const r = Math.max(b.w, b.d) * 1.25 + 4.2;
-    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(s.camera.fov / 2));
-    const frontDistance = 1.15 * Math.max(b.w / s.camera.aspect, s.shell.userData.H + 0.62) / (2 * tanHalfFov);
-    const views = { iso: { angle: 0.785, h: r * 0.72, r }, front: { angle: 0, h: 2.0, r: b.d / 2 + frontDistance }, top: { angle: 0.001, h: r * 1.5, r: 0.01 }, inside: { angle: 0.25, h: 1.7, r: b.d * 0.42 } };
-    const v = views[preset] || views.iso;
     s.cutaway = preset === 'iso' || preset === 'top';
     s.shell.traverse((obj) => { if (obj.userData.cutaway) obj.visible = !s.cutaway; });
     if (s.facade) s.facade.visible = !s.cutaway;
     s.controls.minDistance = preset === 'inside' ? 0.2 : 2;
-    s.controls.target.set(0, preset === 'front' ? 1.5 : 1, 0);
-    s.camera.position.set(Math.sin(v.angle) * v.r, v.h, Math.cos(v.angle) * v.r);
-    s.controls.update(); s.requestDraw();
+    const height = s.shell.userData.H;
+    s.fitView = () => {
+      s.camera.fov = preset === 'inside' ? 65 : 38;
+      s.camera.updateProjectionMatrix();
+      const target = s.controls.target;
+      target.set(0, height / 2, 0);
+      if (preset === 'inside') {
+        s.camera.position.set(0, 1.55, b.d * 0.47);
+      } else {
+        const direction = (preset === 'top' ? new THREE.Vector3(0, 1, 0.001) : preset === 'front' ?
+          new THREE.Vector3(0, 0.045, 1) : new THREE.Vector3(1, 0.98, 1)).normalize();
+        const right = new THREE.Vector3().crossVectors(s.camera.up, direction).normalize();
+        const up = new THREE.Vector3().crossVectors(direction, right);
+        const tan = Math.tan(THREE.MathUtils.degToRad(s.camera.fov / 2));
+        let distance = 2;
+        for (const x of [-b.w/2, b.w/2]) for (const z of [-b.d/2, b.d/2]) for (const y of [0, height + (preset === 'front' ? 0.62 : 0)]) {
+          const corner = new THREE.Vector3(x, y, z).sub(target);
+          const extent = Math.max(Math.abs(corner.dot(right)) / s.camera.aspect, Math.abs(corner.dot(up)));
+          distance = Math.max(distance, corner.dot(direction) + 1.13 * extent / tan);
+        }
+        s.camera.position.copy(target).addScaledVector(direction, distance);
+      }
+      s.controls.update(); s.requestDraw();
+    };
+    s.fitView();
+    return () => { s.fitView = null; };
   }, [listing, alt, concept, mode, preset, interactive]);
 
   return (

@@ -224,7 +224,7 @@ defineServer({
 defineServer({
   name: 'interior-studio', order: 5, title: 'MCP5 인테리어 가안',
   description: '사업 유형과 면적에 맞는 인테리어 가안(실속형·표준형·시그니처형)의 사양과 공종별 견적을 만든다. 단가는 업체 견적 전의 기획 가정이다. 가안은 디지털 트윈의 매장 3D와 콘셉트 이미지로 표시된다.',
-  requires: () => [{ provider: '콘셉트 이미지 생성', env: ['IMAGE_PROVIDER + (FAL_KEY 또는 OPENAI_API_KEY)'], gives: '가안별 실사풍 콘셉트 이미지. 미설정 시 3D 트윈 렌더만 제공' }],
+  requires: () => [{ provider: '현장 사진의 인테리어 편집', env: ['IMAGE_PROVIDER=openai + OPENAI_API_KEY'], gives: '원본과 가안의 3D 렌더로 예상 이미지를 생성. 담당자가 제작한 이미지도 등록 가능' }],
   tools: [
     { name: 'list_interior_tiers', title: '가안 등급', description: '세 등급의 사양(바닥·벽·천장·파사드·가구), 비용 배율, 공종별 견적을 돌려준다.',
       input: { type_id: z.string(), area_m2: z.number().min(6).max(600) },

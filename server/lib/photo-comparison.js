@@ -1,106 +1,105 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import sizeOf from 'image-size';
-import { Scene, PerspectiveCamera, Vector3 } from 'three';
-import { Projector } from 'three/examples/jsm/renderers/Projector.js';
-import { config, ROOT } from '../config.js';
+import { config } from '../config.js';
+import { kvGet, kvSet } from '../db.js';
 import { ventureView } from './ventures.js';
-import { comparisonPhotos, isFacadePhoto, demoPhoto } from '../../shared/space-photos.js';
-import { planFor, bounds, conceptFurniture, buildFacade } from '../../web/src/space/build.js';
+import { comparisonPhotos, exampleBefore, isFacadePhoto } from '../../shared/space-photos.js';
+import { planFor, fixtureBounds } from '../../web/src/space/build.js';
 
-const invalid = message => Object.assign(new Error(message), { status: 400 });
-const walls = { back: [0, 1], front: [0, -1], left: [1, 0], right: [-1, 0] };
+const fail = (status, message) => Object.assign(new Error(message), { status });
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const escape = s => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-// 사진 속 벽을 향해 가장 넓은 실 안에서 투영한다. 좌표와 집기 메시 모두 3D 뷰와 공유한다.
-export function projectFurniture(plan, alt, concept, wall, aspect, exterior = false) {
-  const scene = new Scene();
-  const { items, room } = conceptFurniture(plan, alt, concept);
-  const floor = bounds(plan);
-  const x = room.cx - floor.cx, z = floor.cy - room.cy;
-  const [dx, dz] = walls[wall];
-  const camera = new PerspectiveCamera(62, aspect, 0.05, Math.max(room.w, room.d) * 3 + 10);
-  camera.position.set(x + dx * room.w * 0.47, 1.55, z + dz * room.d * 0.47);
-  camera.lookAt(x, 1.1, z);
-  if (exterior) {
-    const distance = Math.max(floor.w / aspect, plan.ceilingHeight + 1) / (2 * Math.tan(Math.PI * 31 / 180));
-    camera.position.set(0, 1.55, floor.d / 2 + distance * 1.1);
-    camera.far = camera.position.z + floor.d + 10;
-    camera.updateProjectionMatrix();
-    camera.lookAt(0, plan.ceilingHeight / 2, floor.d / 2);
-    scene.add(buildFacade(floor, plan.ceilingHeight, alt.name, concept.palette, concept.tierId));
-  } else {
-    scene.add(...items);
-  }
-  scene.add(camera);
-  const faces = new Projector().projectScene(scene, camera, true, true).elements;
-  const light = new Vector3(-0.4, 0.85, 0.35).normalize();
-  const point = vertex => {
-    const p = vertex.positionScreen;
-    return ((1 + p.x) * 500 * aspect).toFixed(2) + ' ' + ((1 - p.y) * 500).toFixed(2);
-  };
-  const paths = faces.map(face => {
-    const color = face.material.color.clone().multiplyScalar(0.65 + 0.45 * Math.max(0, face.normalModel.dot(light)));
-    return '<path fill="#' + color.getHexString() + '" opacity="' + face.material.opacity +
-      '" d="M' + point(face.v1) + 'L' + point(face.v2) + 'L' + point(face.v3) + 'Z"/>';
-  }).join('');
-  return { paths, count: exterior ? 0 : items.length, camera: camera.position.toArray() };
+// 예시를 제작할 때 참조한 도면·집기·마감과 일치하는 가안에만 이 사진을 쓴다.
+const examples = new Map([
+  ['93b14e313dc136fabf915a31f7aea27334e18e34713648d7236fd8e48f71c2ca', 'banchan-standard'],
+  ['5485681affcb3229ec6f5c0236e348959c504792b9aa8bf848033939a106c1b8', 'banchan-essential'],
+  ['0caa10bba596ffe4ea76726129523cca0ce64849fc03590cfbea871b81351321', 'banchan-signature'],
+]);
+
+export function layoutFingerprint(plan, alt, concept) {
+  const fixtures = fixtureBounds(plan, alt, concept);
+  const palette = Object.entries(concept.palette).sort(([a], [b]) => a.localeCompare(b));
+  return digest(JSON.stringify([alt.typeId, concept.name, concept.tierId, concept.materials, concept.features, palette,
+    plan.rooms.map(room => room.polygon), plan.openings, plan.ceilingHeight, fixtures]));
 }
 
-function artifact(contents, suffix) {
-  const name = digest(contents) + '.' + suffix;
-  const dir = path.join(config.dataDir, 'gen', 'photo-comparisons');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, name);
-  if (!fs.existsSync(file)) {
-    const tmp = file + '.' + randomUUID();
-    try {
-      fs.writeFileSync(tmp, contents);
-      fs.renameSync(tmp, file);
-    } finally { fs.rmSync(tmp, { force: true }); }
-  }
-  return '/media/gen/photo-comparisons/' + name;
+export function uploadedImage(url) {
+  if (typeof url !== 'string' || !/^\/media\/uploads\/[\w-]+\.[\w]+$/.test(url)) throw fail(400, '업로드한 사진을 선택하세요.');
+  const file = path.join(config.uploadDir, path.basename(url));
+  if (!fs.existsSync(file)) throw fail(404, '등록한 사진 파일을 찾을 수 없습니다.');
+  const bytes = fs.readFileSync(file);
+  let meta;
+  try { meta = sizeOf(bytes); } catch { /* 아래에서 형식 오류를 안내한다 */ }
+  if (!['jpg', 'png', 'webp'].includes(meta?.type) || !meta.width || !meta.height) throw fail(400, 'JPG, PNG, WebP 사진을 선택하세요.');
+  const rotated = meta.orientation >= 5;
+  return { file, hash: digest(bytes), aspect: rotated ? meta.height / meta.width : meta.width / meta.height };
 }
 
-export function photoComparison({ venture_id, alternative_id, concept_id, photo_url, wall, aspect_ratio }) {
+export function comparisonContext({ venture_id, alternative_id, concept_id, photo_url, aspect_ratio, wall }) {
   const v = ventureView(venture_id, { light: true });
-  if (!v) throw invalid('사업을 찾을 수 없습니다.');
+  if (!v) throw fail(404, '사업을 찾을 수 없습니다.');
   const alt = v.plan?.alternatives?.find(a => a.id === (alternative_id || v.plan.recommendedId));
   const concept = alt?.concepts?.find(c => c.id === (concept_id || alt.selectedConceptId || alt.recommendedConceptId));
-  if (!concept) throw invalid('해당 사업의 대안과 가안을 선택하세요.');
-  const photos = comparisonPhotos(v.listing);
-  if (!photos.length && photo_url === demoPhoto.url) photos.push(demoPhoto);
-  if (!photos.length) return { available: false, reason: '비교할 매물 현장 사진이 없습니다.' };
-  const photo = photo_url ? photos.find(p => p.url === photo_url) : photos[0];
-  if (!photo) throw invalid('이 매물에 등록된 현장 사진을 선택하세요.');
-  const direction = wall || (Object.hasOwn(walls, photo.wall) ? photo.wall : 'back');
-  if (!Object.hasOwn(walls, direction)) throw invalid('촬영 방향을 확인하세요.');
-  let source = photo.url, aspect = aspect_ratio ?? 4 / 3;
-  if (source.startsWith('/media/uploads/') || photo === demoPhoto) {
-    const file = photo === demoPhoto ? path.join(ROOT, 'web/public/space-demo.jpg') : path.join(config.uploadDir, path.basename(source));
-    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw invalid('등록된 원본 사진 파일이 없습니다.');
-    const bytes = fs.readFileSync(file);
-    const meta = sizeOf(bytes);
-    if (!['jpg', 'png', 'webp'].includes(meta.type)) throw invalid('JPG, PNG, WebP 사진을 선택하세요.');
-    aspect = meta.orientation >= 5 ? meta.height / meta.width : meta.width / meta.height;
-    source = 'data:image/' + (meta.type === 'jpg' ? 'jpeg' : meta.type) + ';base64,' + bytes.toString('base64');
-  }
-  if (!Number.isFinite(aspect) || aspect <= 0 || aspect > 50) throw invalid('사진 비율을 확인하세요.');
+  if (!concept) throw fail(400, '해당 사업의 인테리어 가안을 선택하세요.');
   const plan = planFor(v.listing, alt.assumptions?.areaM2);
-  const { paths, count, camera } = projectFurniture(plan, alt, concept, direction, aspect, isFacadePhoto(photo));
-  const width = (1000 * aspect).toFixed(2);
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' 1000">';
-  const overlay = artifact(svg + paths + '</svg>', 'svg');
-  // 외부 제휴 사진은 이용자 브라우저가 표시한다. 서버에서 임의 URL을 다운로드하지 않는다.
-  const after = source.startsWith('data:')
-    ? artifact(svg + '<image width="' + width + '" height="1000" href="' + source + '"/>' + paths + '</svg>', 'svg')
-    : artifact('<!doctype html><html lang="ko"><meta charset="utf-8"><title>예상 집기 배치</title>' +
-      '<style>body{margin:0}main{position:relative;width:fit-content;margin:auto}img{display:block;max-width:100vw;max-height:100vh}img+img{position:absolute;inset:0;width:100%;height:100%}</style>' +
-      '<main><img alt="현장 사진" referrerpolicy="no-referrer" src="' + escape(new URL(source).href) + '"><img alt="예상 집기 배치" src="' + overlay + '"></main></html>', 'html');
-  return { available: true, example: photo === demoPhoto, before_url: photo.url, after_url: after, overlay_url: overlay, venture_id,
-    alternative_id: alt.id, concept_id: concept.id, plan_version: v.planVersion, wall: direction,
-    camera_position: camera, fixture_count: count, plan_source: plan.source, aspect_ratio: aspect };
+  const layout = layoutFingerprint(plan, alt, concept);
+  const photos = comparisonPhotos(v.listing);
+  const photo = photo_url ? photos.find(p => p.url === photo_url) : photos[0];
+  const sample = plan.assumed && !photos.length && examples.get(layout);
+  if (photo_url && !photo && !(sample && photo_url === exampleBefore)) throw fail(400, '이 매물에 등록된 사진을 선택하세요.');
+  const local = photo?.url.startsWith('/media/uploads/') ? uploadedImage(photo.url) : null;
+  const direction = wall || photo?.wall || null;
+  const aspect = local?.aspect || (sample ? 1.5 : aspect_ratio || null);
+  if (aspect !== null && (!Number.isFinite(aspect) || aspect <= 0 || aspect > 50)) throw fail(400, '사진 비율을 확인하세요.');
+  const cacheKey = 'space.photo.' + digest(JSON.stringify([venture_id, v.planVersion, alt.id, concept.id, layout, v.listing?.id,
+    photo?.url, photo?.kind, photo?.addedAt || photo?.uploadedAt, local?.hash, direction]));
+  const selection = { venture_id, alternative_id: alt.id, concept_id: concept.id, plan_version: v.planVersion,
+    plan_source: plan.source, aspect_ratio: aspect, wall: direction };
+  return { selection, cacheKey, plan, alt, concept, photo, local, sample };
 }
 
+export function photoComparison(args) {
+  const c = comparisonContext(args);
+  const saved = c.photo && kvGet(c.cacheKey);
+  const published = saved?.url && fs.existsSync(path.join(config.uploadDir, path.basename(saved.url))) &&
+    (!c.selection.aspect_ratio || Math.abs(saved.aspect / c.selection.aspect_ratio - 1) <= 0.015);
+  const after = c.sample ? '/space-examples/' + c.sample + '.webp' : published ? saved.url : null;
+  return { ...c.selection, available: !!after, example: !!c.sample, comparison_key: c.cacheKey,
+    before_url: c.photo?.url || (c.sample ? exampleBefore : null), after_url: after || null,
+    can_generate: !!c.local && process.env.IMAGE_PROVIDER === 'openai' && !!process.env.OPENAI_API_KEY,
+    reason: after ? null : c.photo ? '이 사진으로 제작한 가안이 아직 없습니다.' : '이 매물의 현장 사진이 아직 없습니다.' };
+}
+
+export function publishComparison(args) {
+  const c = comparisonContext(args);
+  if (!c.photo || args.comparison_key !== c.cacheKey) throw fail(409, '사진 또는 배치가 바뀌었습니다. 다시 비교할 사진을 선택하세요.');
+  const image = uploadedImage(args.after_url);
+  if (args.after_url === c.photo.url || image.hash === c.local?.hash) throw fail(400, '인테리어를 적용한 이미지를 선택하세요.');
+  const aspect = c.selection.aspect_ratio;
+  if (!aspect || Math.abs(image.aspect / aspect - 1) > 0.015) throw fail(400, '원본과 같은 구도와 가로세로 비율의 이미지를 선택하세요.');
+  kvSet(c.cacheKey, { url: args.after_url, aspect: image.aspect });
+  return photoComparison(args);
+}
+
+const inFlight = new Map();
+export async function prepareComparison(args) {
+  const c = comparisonContext(args);
+  if (!c.local || !c.photo) throw fail(400, '현장 원본을 업로드한 뒤 가안을 생성하세요.');
+  if (args.comparison_key !== c.cacheKey) throw fail(409, '사진 또는 배치가 바뀌었습니다. 다시 선택하세요.');
+  if (process.env.IMAGE_PROVIDER !== 'openai' || !process.env.OPENAI_API_KEY) throw fail(503, '이미지 생성 연결이 설정되지 않았습니다. 제작한 가안 파일을 등록할 수 있습니다.');
+  const draftKey = c.cacheKey + '.draft';
+  const draft = kvGet(draftKey);
+  if (!args.regenerate && draft && fs.existsSync(path.join(config.uploadDir, path.basename(draft.url)))) return draft;
+  if (!inFlight.has(c.cacheKey)) {
+    const task = import('./photo-edit.js').then(async ({ editListingPhoto }) => {
+      const url = await editListingPhoto(c, isFacadePhoto(c.photo));
+      const draft = { url, comparison_key: c.cacheKey };
+      kvSet(draftKey, draft);
+      return draft;
+    }).finally(() => inFlight.delete(c.cacheKey));
+    inFlight.set(c.cacheKey, task);
+  }
+  return inFlight.get(c.cacheKey);
+}

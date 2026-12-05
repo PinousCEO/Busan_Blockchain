@@ -118,11 +118,18 @@ defineServer({
     { name: 'floorplan_from_image', title: '도면 이미지 → 2D 구조', description: '매물에 올라온 도면 이미지를 AI 비전으로 읽어 방 다각형과 문·창 위치로 바꾸고 등록한다. 이미지에 적힌 치수를 축척으로 쓴다.',
       input: { listing_id: z.string() },
       handler: async (a) => { const S = await import('../lib/space.js'); const r = await S.floorplanFromImage(a.listing_id); return { ...r, _summary: `도면 인식 ${r.area_m2}㎡` }; } },
-    { name: 'compare_listing_photo', title: '현장 사진과 3D 가안 비교', description: '등록된 매물 사진 위에 선택한 3D 가안의 집기를 같은 좌표로 투영한다. before_url, after_url, 투명 overlay_url은 앱 주소 기준 경로다. wall은 사진에 보이는 벽이며 외부 사진은 원본 가로/세로 비율을 지정할 수 있다.',
+    { name: 'compare_listing_photo', title: '현장 사진과 3D 가안 비교', description: '선택한 사진·3D 배치·마감에 맞는 원본과 예상 이미지 주소를 조회한다. example은 예시 여부, available은 완성된 비교 쌍의 유무다. comparison_key로 같은 사진과 배치의 편집을 요청할 수 있다.',
       input: { venture_id: z.string(), alternative_id: z.string().optional(), concept_id: z.string().optional(),
         photo_url: z.string().optional(), wall: z.enum(['front', 'back', 'left', 'right']).optional(),
         aspect_ratio: z.number().positive().max(50).optional() },
       handler: async args => (await import('../lib/photo-comparison.js')).photoComparison(args) },
+    { name: 'prepare_listing_photo', title: '현장 원본으로 예상 이미지 만들기', description: '현장 담당자 또는 운영자가 등록된 원본 사진과 현재 3D 가안 렌더를 참조해 같은 구도의 예상 이미지를 생성한다. 가안 파일은 담당자가 비교 후 공개한다.',
+      input: { venture_id: z.string(), alternative_id: z.string(), concept_id: z.string(), photo_url: z.string(), comparison_key: z.string(), wall: z.enum(['front','back','left','right']).optional(), regenerate: z.boolean().optional() },
+      handler: async (args, ctx) => {
+        if (!ctx.requireField) throw Object.assign(new Error('현장 담당자로 접속하세요.'), { status: 403 });
+        await ctx.requireField(args.venture_id);
+        return (await import('../lib/photo-comparison.js')).prepareComparison(args);
+      } },
     { name: 'space_from_photos', title: '사진 → 공간 구조', description: '매물 내부 사진을 AI 비전으로 읽어 공간 크기·개구부·마감·상태를 추정하고 3D 공간 자료로 등록한다. 추정값이며 실측으로 교체해야 한다.',
       input: { listing_id: z.string() },
       handler: async (a) => { const S = await import('../lib/space.js'); const r = await S.spaceFromPhotos(a.listing_id); return { ...r, _summary: `사진 ${r.photos}장 분석` }; } },

@@ -62,7 +62,8 @@ export function buildMcpServer(name, ctx = {}) {
 
 export function mountMcp(app) {
   app.post('/mcp/:name', async (req, res) => {
-    const ctx = { runId: req.query.run || null, ventureId: req.query.venture || null, zoneId: req.query.zone || null, qaId: req.query.qa || null, model: req.query.model || null };
+    const ctx = { runId: req.query.run || null, ventureId: req.query.venture || null, zoneId: req.query.zone || null, qaId: req.query.qa || null, model: req.query.model || null,
+      requireField: async id => (await import('../auth.js')).requireRole(req, id, ['field']) };
     const server = buildMcpServer(req.params.name, ctx);
     if (!server) return res.status(404).json({ jsonrpc: '2.0', error: { code: -32601, message: 'unknown MCP server' }, id: null });
     try {

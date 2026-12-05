@@ -30,9 +30,9 @@ export async function loadVenture(id) {
   return venture;
 }
 
-export async function selectVenture(id, { fly = true, tab } = {}) {
+export async function selectVenture(id, { fly = true, tab, alternativeId = null, conceptId = null } = {}) {
   if (get().player.open) closeIr();
-  set({ ventureId: id, listingId: null, venture: null, zone: null, ir: null, qa: [], scenes: null, hud: null, stage: null, overrides: {}, selectedAltId: null, selectedConceptId: null, ...(tab ? { tab } : { tab: 'overview' }) });
+  set({ ventureId: id, listingId: null, venture: null, zone: null, ir: null, qa: [], scenes: null, hud: null, stage: null, overrides: {}, selectedAltId: alternativeId, selectedConceptId: conceptId, tab: tab || 'overview' });
   const v = await loadVenture(id);
   if (!v) return;
   set({ district: v.sigungu });

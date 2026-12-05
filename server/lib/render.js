@@ -51,8 +51,10 @@ export function captureCue(ventureId, cueId) {
 
 export function captureSpace(ventureId, { altId = '', conceptId = '', mode = 'concept', preset = 'iso' } = {}) {
   return serial(() => withPage(1280, 800, async (page) => {
-    await page.goto(`${base()}/?render=space&venture=${ventureId}&alt=${altId}&concept=${conceptId}&mode=${mode}&preset=${preset}`);
+    const query = new URLSearchParams({ render: 'space', venture: ventureId, alt: altId, concept: conceptId, mode, preset });
+    await page.goto(base() + '/?' + query);
     await ready(page);
+    if (!await page.evaluate(() => !window.__renderError && !!document.querySelector('.space-render .space-canvas canvas')?.width)) throw new Error('선택한 3D 배치를 렌더하지 못했습니다.');
     const name = `space-${mode}-${conceptId || 'cur'}-${preset}.png`;
     const file = path.join(genDir(ventureId), name);
     await page.screenshot({ path: file });

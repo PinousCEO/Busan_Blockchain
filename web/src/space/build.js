@@ -128,6 +128,47 @@ function booth(w, d, m) { const g = new THREE.Group(); const b = box(w, 2.1, d, 
 function desk(m) { const g = new THREE.Group(); const t = box(0.9, 0.04, 0.6, mat('#EFE9DD')); t.position.y = 0.73; const p = box(0.9, 0.5, 0.03, m); p.position.set(0, 1.0, -0.3); const s1 = box(0.03, 0.5, 0.6, m); s1.position.set(-0.45, 1.0, 0); const c = box(0.4, 0.45, 0.4, mat('#3A444C')); c.position.set(0, 0.23, 0.55); g.add(t, p, s1, c); return g; }
 function plant() { const g = new THREE.Group(); const p = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.3, 14), mat('#C9B79C')); p.position.y = 0.15; const l = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 10), mat('#5E8A62')); l.position.y = 0.62; l.scale.y = 1.3; l.castShadow = true; g.add(p, l); return g; }
 
+function deliCase(width, finish) {
+  const group = new THREE.Group();
+  const steel = mat('#CCD1CE', { metalness: 0.35, roughness: 0.35 });
+  const glass = mat('#C8E0DC', { transparent: true, opacity: 0.2, depthWrite: false });
+  const body = box(width, 0.56, 0.73, finish);
+  body.position.y = 0.33;
+  const bed = box(width, 0.05, 0.74, steel);
+  bed.position.y = 0.63;
+  group.add(body, bed);
+  const food = ['#AB5036', '#678455', '#D6AB65', '#806349'];
+  for (let i = 0; i < 4; i++) {
+    const x = ((i + 0.5) / 4 - 0.5) * width;
+    for (const z of [-0.15, 0.15]) {
+      const tray = box(width * 0.22, 0.045, 0.26, steel);
+      const filling = box(width * 0.19, 0.025, 0.22, mat(food[(i + (z > 0 ? 1 : 0)) % 4]));
+      tray.position.set(x, 0.67, z); filling.position.set(x, 0.7, z);
+      group.add(tray, filling);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const post = box(0.025, 0.42, 0.025, steel);
+    post.position.set(side * (width - 0.04) / 2, 0.84, -0.32);
+    group.add(post);
+  }
+  const top = box(width, 0.025, 0.68, glass);
+  const front = box(width, 0.36, 0.018, glass);
+  const edge = box(width, 0.024, 0.026, steel);
+  top.position.y = 1.04; front.position.set(0, 0.85, 0.33); edge.position.set(0, 1.04, 0.33);
+  group.add(top, front, edge);
+  return group;
+}
+
+function checkout(width, finish) {
+  const group = counter(width, finish);
+  const foot = box(0.16, 0.10, 0.12, mat('#343735'));
+  const screen = box(0.32, 0.21, 0.042, mat('#242826'));
+  foot.position.y = 1.0; screen.position.y = 1.13; screen.rotation.x = -0.24;
+  group.add(foot, screen);
+  return group;
+}
+
 /** 사업 유형별 집기 배치. 공간 경계(b) 안에서 벽을 따라 놓는다. */
 export function furnish(typeId, b, c, tier = 'standard') {
   const items = [];
@@ -167,7 +208,7 @@ export function furnish(typeId, b, c, tier = 'standard') {
       const essential = tier === 'essential';
       const width = Math.min(1.15, W * 0.28, D * 0.22);
       for (const depth of [front - D * 0.18, front - D * 0.40]) {
-        put(freezer(width, A), L + 0.48, depth, Math.PI / 2);
+        put(deliCase(width, A), L + 0.48, depth, Math.PI / 2);
       }
       put(counter(Math.max(0.55, W - 1.18), C), 0, back + D * 0.28);
       if (!essential) {
@@ -179,7 +220,7 @@ export function furnish(typeId, b, c, tier = 'standard') {
       const lettering = mat('#FFFFFF', { map: signTexture('오늘의 반찬', '#35483B', '#FFFFFF') });
       const menu = box(Math.min(1.15, W * 0.35), 0.37, 0.06, [trim, trim, trim, trim, lettering, trim]);
       menu.position.y = 1.64; put(menu, 0, back + 0.09);
-      put(counter(Math.min(1.35, W * 0.4), C), Rr - W * 0.25, essential ? front - D * 0.25 : 0);
+      put(checkout(Math.min(1.35, W * 0.4), C), Rr - W * 0.25, essential ? front - D * 0.25 : 0);
       break;
     }
     case 'pet_supplies':
@@ -219,6 +260,14 @@ export function conceptFurniture(plan, alt, concept) {
     item.position.z += floor.cy - room.cy;
   }
   return { items, room };
+}
+
+// 같은 메시의 외곽과 회전값을 평면 대체 화면과 사진 캐시 식별에 함께 쓴다.
+export function fixtureBounds(plan, alt, concept) {
+  return conceptFurniture(plan, alt, concept).items.map(item => {
+    const box = new THREE.Box3().setFromObject(item);
+    return [...box.min.toArray(), ...box.max.toArray(), item.rotation.y].map(n => Math.round(n * 1000) / 1000);
+  });
 }
 
 function signTexture(text, bg, fg) {

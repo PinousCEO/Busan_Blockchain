@@ -205,13 +205,15 @@ function Space({ v }) {
   const selAlt = useStore((s) => s.selectedAltId);
   const alt = v.plan.alternatives.find((a) => a.id === (selAlt || v.plan.recommendedId)) || v.plan.alternatives[0];
   const l = v.listing;
-  const open = (mode, conceptId) => set({ stage: { type: 'space', mode, altId: alt.id, conceptId } });
+  const open = (mode, conceptId) => set({ stage: { type: 'space', mode, altId: alt.id, conceptId }, ...(conceptId ? { selectedConceptId: conceptId } : {}) });
   const base = alt.concepts.find((c) => c.id === alt.recommendedConceptId) || alt.concepts[0];
   return (
     <>
+      <PhotoComparison key={v.id + '/' + alt.id} venture={v} alt={alt} base={base} onOpen={id => open('concept', id)} />
       <Sheet no="01" label="현재 모습">
         <div className="space-now">
-          <button className="twin-thumb" onClick={() => open('current')}><Icon n="cube" s={22} /><b>현재 공간 3D 구조 열기</b><span>{l.floorplan ? `2D 도면(${l.floorplan.source}) 기반 · ${l.floorplan.areaM2}㎡` : '도면 미확보 — 면적 가정의 공간'}</span></button>
+          {l.floorplan?.rooms?.length ? <button className="twin-thumb" onClick={() => open('current')}><Icon n="cube" s={22} /><b>현재 공간 3D 구조 열기</b><span>등록 도면 · {l.floorplan.source}</span></button>
+            : base && <button className="twin-thumb" onClick={() => open('concept', base.id)}><Icon n="cube" s={22} /><b>가구 배치 가안 3D 열기</b><span>현재 도면 미등록 · 면적 기준 배치 예시</span></button>}
           <ul className="space-data">
             <li><span>2D 도면</span><b className={l.floorplan ? '' : 'need'}>{l.floorplan ? `${l.floorplan.rooms.length}개 실 · ${l.floorplan.verified ? '실측 확인' : '실측 전'}` : '도면 미등록'}</b></li>
             <li><span>현장 사진</span><b className={l.photos?.length ? '' : 'need'}>{l.photos?.length ? `${l.photos.length}장` : '사진 미등록'}</b></li>
@@ -233,7 +235,6 @@ function Space({ v }) {
           </article>))}</div>
         <p className="note">가안 이미지는 예상 모습을 설명하는 콘셉트입니다. 현장 사진·실측·업체 견적이 들어오면 계획과 나란히 비교합니다. 가안 선택은 참여자 투표로 정합니다.</p>
       </Sheet>
-      <PhotoComparison key={v.id + '/' + alt.id} venture={v} alt={alt} base={base} onOpen={id => open('concept', id)} />
       <PlanVsActual v={v} alt={alt} base={base} />
     </>
   );
@@ -363,16 +364,17 @@ export default function VenturePanel() {
   const tabs = [['overview', '개요'], ['analysis', '분석'], ['space', '공간'], ['qa', `IR·질문${qaN ? ' ' + qaN : ''}`], ...(v.pilot ? [['pilot', '시범 판매']] : []), ...extraTabs.map((t) => [t.key, t.label])];
   const Extra = extraTabs.find((t) => t.key === tab)?.Component;
   return (
-    <aside className="panel venture-panel" key={v.id}>
+    <aside className="panel venture-panel" key={v.id} data-tab={tab}>
       <header className="panel-head">
+        {tab === 'space' ? <button className="hero-x" onClick={clearSelection} aria-label="닫기"><Icon n="close" s={15} /></button> :
         <div className="hero" style={{ backgroundImage: `${v.active?.conceptId ? `url(/media/gen/${v.id}/space-concept-${v.active.conceptId}-iso.png), ` : ''}url(/media/gen/${v.id}/cue-site.png), linear-gradient(135deg, #F3F1EC 0%, #E4EAEC 100%)` }}>
           <span className="hero-tag" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.plan?.review?.planVersion === v.planVersion && v.plan.review.overall === 'pass' ? ' · 기획안 심사 통과' : ''}</span>
           <button className="hero-x" onClick={clearSelection} title="닫기" aria-label="닫기"><Icon n="close" s={15} /></button>
-          {hasPlan && <span className="hero-acts"><button onClick={() => set({ stage: { type: 'space', mode: 'concept' } })}><Icon n="cube" s={14} />매장 3D</button>{(v.listing?.areaPhotos?.length || v.listing?.photos?.length) ? <button onClick={() => set({ stage: { type: 'photos' } })}><Icon n="camera" s={14} />사진</button> : null}</span>}
-        </div>
+          {hasPlan && <span className="hero-acts"><button onClick={() => set({ tab: 'space' })}><Icon n="layers" s={14} />전후 비교</button><button onClick={() => set({ stage: { type: 'space', mode: 'concept' } })}><Icon n="cube" s={14} />매장 3D</button>{(v.listing?.areaPhotos?.length || v.listing?.photos?.length) ? <button onClick={() => set({ stage: { type: 'photos' } })}><Icon n="camera" s={14} />사진</button> : null}</span>}
+        </div>}
         <h1>{v.name}</h1>
         <p className="loc">{[v.listing?.address, v.listing?.floor?.value != null ? `${v.listing.floor.value}층` : null, v.listing?.areaM2?.value ? `${v.listing.areaM2.value}㎡` : null, v.listing?.monthlyRent?.value != null ? `보증금 ${manwon(v.listing.deposit?.value || 0)} / 월 ${manwon(v.listing.monthlyRent.value)}` : null].filter(Boolean).join(' · ')}</p>
-        {v.plan?.tagline && <p className="tagline">{v.plan.tagline}</p>}
+        {tab !== 'space' && v.plan?.tagline && <p className="tagline">{v.plan.tagline}</p>}
       </header>
       <nav className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={(e) => {
         const panel = e.currentTarget.closest('aside');

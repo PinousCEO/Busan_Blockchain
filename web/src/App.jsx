@@ -85,7 +85,8 @@ export default function App() {
       off = subscribe(onServerEvent);
       const url = new URL(location.href);
       const q = url.searchParams;
-      if (q.get('venture')) selectVenture(q.get('venture'), { tab: q.get('tab') || undefined });
+      if (q.get('venture')) selectVenture(q.get('venture'), { tab: q.get('tab') || undefined,
+        ...(q.get('tab') === 'space' && { alternativeId: q.get('alt'), conceptId: q.get('concept') }) });
       const walletLink = q.get('login') === 'wallet';
       if (walletLink) {
         q.delete('login');
