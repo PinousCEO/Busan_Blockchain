@@ -18,10 +18,7 @@ npm start                    # http://localhost:8787
 - AI: `ANTHROPIC_API_KEY` 가 있으면 API, 없으면 이 PC에 로그인된 Claude Code CLI.
 - 음성: 키가 없으면 Windows 내장 한국어 음성으로 합성(ffmpeg가 있으면 mp3로 변환).
 - Solana: `data/solana/solana-release` 에 Agave v2.2.20 Windows 릴리스를 풀어 두면 서버가 로컬 밸리데이터를 띄운다.
-- 필요한 키와 현재 연결 상태: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)
-- 구현·검증·미확인 구분: [docs/STATUS.md](docs/STATUS.md)
-- 해커톤 제출, 첫 매장 실증, 실제 자금 운영에 필요한 준비물과 담당별 완료 기준은 [프로젝트 전체 준비 목록](docs/handoff/부산트윈_프로젝트_전체_준비목록.pdf)에 정리했다.
-- 공개 사업의 예상 손익과 실제 시범 판매 기록을 읽는 방법, IR 설계에 반영한 연구 6편은 [IR 연구와 개선 보고서](docs/handoff/부산트윈_IR_연구와_개선.pdf)에 정리했다.
+- 외부 서비스는 `.env`에서 설정한다. [환경변수 예시](.env.example)
 
 운영자 승격 코드는 첫 실행 때 `data/keys/admin-code.txt` 에 만들어진다(로그인 후 `POST /api/auth/admin`).
 

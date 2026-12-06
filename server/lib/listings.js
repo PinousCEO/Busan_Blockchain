@@ -209,7 +209,7 @@ export async function refreshDaangn(sigungu, { force = false } = {}) {
 
 /** 제휴 매물 피드(JSON 배열) — LISTINGS_ENDPOINT 설정 시 */
 export async function refreshPartnerFeed() {
-  if (!config.listingsEndpoint) throw notConfigured('제휴 매물 피드가 연결되지 않았습니다', 'LISTINGS_ENDPOINT(필수)·LISTINGS_TOKEN(선택) 환경변수를 설정하세요. 형식은 docs/INTEGRATIONS.md 의 매물 피드 스키마를 따릅니다.');
+  if (!config.listingsEndpoint) throw notConfigured('제휴 매물 피드가 연결되지 않았습니다', 'LISTINGS_ENDPOINT를 설정하세요. 인증이 필요하면 LISTINGS_TOKEN도 설정하세요. 응답 형식은 .env.example의 매물 피드 예시를 참고하세요.');
   const r = await fetch(config.listingsEndpoint, { headers: config.listingsToken ? { authorization: `Bearer ${config.listingsToken}` } : {}, signal: AbortSignal.timeout(30000) });
   if (!r.ok) throw new Error(`매물 피드 응답 오류 ${r.status}`);
   const items = await r.json();
