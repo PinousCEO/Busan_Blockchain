@@ -194,7 +194,8 @@ async function bootstrap(genesis) {
   if (reset) {
     q.run("UPDATE chain_txs SET status='ledger_reset' WHERE status='confirmed'");
     q.run("UPDATE deposits SET status='failed',error='로컬 원장이 교체되어 예치 요청이 만료됐습니다.' WHERE status='requested'");
-    q.run("DELETE FROM outgoing_transfers WHERE kind='contract_award' AND genesis<>?",genesis);
+    // 이전 원장에서 서명했던 지급 전표는 새 원장에서 다시 만들도록 지운다(남겨 두면 지출·환급이 영원히 재시도에 실패한다)
+    q.run("DELETE FROM outgoing_transfers WHERE genesis<>?",genesis);
     kvSet('chain.resetAt', now());
   }
   kvSet('chain.mint', mint);

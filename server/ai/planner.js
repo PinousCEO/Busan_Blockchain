@@ -32,7 +32,10 @@ ${note ? '\n[추가 지시] ' + note : ''}
 마지막 응답은 저장한 venture_id 와 추천안을 두세 문장으로 요약하십시오.`;
   try {
     const res = await runAgent({ system: SYSTEM, prompt, webSearch: true, mcp: ['busan-listings', 'busan-commerce', 'business-explorer', 'venture-budget', 'interior-studio'], runId, effort: 'high', timeoutMs: 1500000 });
-    const created = listVentures().find((v) => !before.has(v.id)) || (listingId && listVentures().find((v) => getVentureRaw(v.id).plan?.listingId === listingId && getVentureRaw(v.id).planVersion > 0));
+    // 매물을 지정한 기획은 그 매물의 사업만 찾는다(여러 기획이 동시에 돌 때 다른 기획의 새 사업을 가져오지 않게)
+    const forListing = (v) => getVentureRaw(v.id).plan?.listingId === listingId && getVentureRaw(v.id).planVersion > 0;
+    const created = listingId ? (listVentures().find((v) => !before.has(v.id) && forListing(v)) || listVentures().find(forListing))
+      : listVentures().find((v) => !before.has(v.id));
     if (!created) throw new Error('AI가 사업계획을 저장하지 않았습니다: ' + res.text.slice(0, 300));
     q.run('UPDATE ai_tasks SET venture_id=? WHERE id=? OR parent_id=?', created.id, runId, runId);
     // 다른 AI가 고객 논리를 반박한다. 통과하지 못하면 기획 AI가 한 번 고치고, 그래도 안 되면 보류한다.

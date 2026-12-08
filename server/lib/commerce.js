@@ -1,5 +1,5 @@
 // 상권 분석(MCP2의 구현부) — 상가정보(소상공인시장진흥공단) + OSM
-import { q } from '../db.js';
+import { q, kvGet } from '../db.js';
 import { haversine, bboxAround } from '../geo.js';
 import { zoneOsm, isOpenAt, OSM_SOURCE } from '../data/osm.js';
 import { storeGroup, menuTrait, GROUPS, GRILL_SUBS, FRY_SUBS } from '../../shared/catalog.js';
@@ -26,9 +26,17 @@ export function storesAround(lat, lng, r) {
 const countBy = (arr, f) => { const m = {}; for (const x of arr) { const k = f(x); m[k] = (m[k] || 0) + 1; } return m; };
 const top = (m, n) => Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, n).map(([name, count]) => ({ name, count }));
 
+// 공개 자료 묶음으로 일부 점포만 넣은 환경: 부산 전체 집계는 묶음에 함께 넣은 값을 쓴다(scripts/seed-solana-demo.mjs)
+function citySnapshot() {
+  const snap = kvGet('city.snapshot');
+  return snap && q.get('SELECT count(*) c FROM stores').c < snap.total ? snap : null;
+}
+
 let cityShare = null;
 function busanShares() {
   if (cityShare) return cityShare;
+  const snap = citySnapshot();
+  if (snap) return cityShare = { total: snap.total, subs: snap.subs };
   const total = q.get('SELECT count(*) c FROM stores').c;
   cityShare = { total, subs: {} };
   for (const r of q.all('SELECT cat_s_name n, count(*) c FROM stores GROUP BY 1')) cityShare.subs[r.n] = r.c;
@@ -132,6 +140,7 @@ export function competitors(lat, lng, subs, r = 500) {
   const list = storesAround(lat, lng, r).filter((s) => subs.includes(s.sub));
   const within = (m) => list.filter((s) => s.d <= m).length;
   return { subs, radiusM: r, count: list.length, within150: within(150), within300: within(300), within500: within(500),
+    basis: '입력한 업종 소분류에 해당하는 상가정보 등록 건수와 위치입니다. 개별 점포의 판매 품목·서비스와 고객 중복은 별도로 확인해야 합니다.',
     nearest: list.slice(0, 8).map((s) => ({ id: s.id, name: s.name, sub: s.sub, d: s.d, floor: s.floor, addr: s.addr, lat: s.lat, lng: s.lng })), source: registrySource() };
 }
 
@@ -180,7 +189,8 @@ function checkDataset() {
 export function cityGrid() {
   checkDataset();
   if (gridCache) return gridCache;
-  const cell = 0.0025;
+  const cell = 0.0025, snap = citySnapshot();
+  if (snap) return gridCache = { cellLat: cell, cellLng: cell * 1.2, source: registrySource(), cells: snap.grid };
   const rows = q.all(`SELECT CAST(lat/${cell} AS INT) gy, CAST(lng/${cell * 1.2} AS INT) gx, count(*) n,
       sum(CASE WHEN cat_l_name='음식' THEN 1 ELSE 0 END) food, sigungu FROM stores GROUP BY gy, gx HAVING n >= 8`);
   gridCache = { cellLat: cell, cellLng: cell * 1.2, source: registrySource(),
@@ -190,6 +200,6 @@ export function cityGrid() {
 
 export function districtStats() {
   checkDataset();
-  return statsCache ||= q.all(`SELECT sigungu name, count(*) stores, sum(CASE WHEN cat_l_name='음식' THEN 1 ELSE 0 END) food,
+  return statsCache ||= citySnapshot()?.stats || q.all(`SELECT sigungu name, count(*) stores, sum(CASE WHEN cat_l_name='음식' THEN 1 ELSE 0 END) food,
     sum(CASE WHEN cat_s_name='카페' THEN 1 ELSE 0 END) cafes FROM stores GROUP BY 1 ORDER BY stores DESC`);
 }

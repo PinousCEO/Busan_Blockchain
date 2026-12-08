@@ -36,6 +36,7 @@ export default function PlayerBar() {
   const [asking, setAsking] = useState(false);
   if (!p.open || !ir) return null;
   const scene = ir.scenes[p.scene]; const beat = scene?.beats[p.beat];
+  if (!scene) return null; // 재생 중 IR이 다시 만들어져 장 수가 줄어든 경우
   const total = ir.scenes.reduce((s, x) => s + x.beats.length, 0);
   const done = ir.scenes.slice(0, p.scene).reduce((s, x) => s + x.beats.length, 0) + p.beat + 1;
   const ask = async (e) => {

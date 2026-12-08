@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import DemandEvidence from './DemandEvidence.jsx';
 import { ReviewBanner, CustomerLogic, ReviewDetail, Verdict, reviewOf } from './Review.jsx';
@@ -9,12 +9,13 @@ import { GROUPS, archetype } from '@shared/catalog.js';
 import { compute, withOverrides, manwon, profitLabel } from '@shared/model.js';
 import { selectStores } from '@shared/twin.js';
 import * as player from '../ir/player.js';
-import { askQuestion, requestIr, clearSelection, requestPlan } from '../actions.js';
+import { askQuestion, requestIr, clearSelection, requestPlan, selectVenture } from '../actions.js';
 import { CalcCard, DemandNumbers } from '../ir/Slides.jsx';
 import { ReserveHelp } from '../BudgetBreakdown.jsx';
 import PilotEvidence from './PilotEvidence.jsx';
 import PhotoComparison from '../space/PhotoComparison.jsx';
 import PilotWorkspace from './PilotWorkspace.jsx';
+import ListingInsight from './ListingInsight.jsx';
 import { extraTabs } from './extra.jsx';
 
 const clean = (s) => (s || '').replace(/\(가제\)/g, '').trim();
@@ -172,7 +173,7 @@ function Analysis({ v }) {
           <dl className="defs">
             <div><dt>예상 고객</dt><dd>{alt.targetCustomers}</dd></div><div><dt>이용 시간대</dt><dd>{alt.timeBands.join(' · ')}</dd></div>
             <div><dt>주변 상권과의 관계</dt><dd>{alt.relationToArea}</dd></div>
-            <div><dt>주요 경쟁점</dt><dd>{alt.competition} <button className="link" onClick={comp}>지도에서 보기</button></dd></div>
+            <div><dt>경쟁과 대체 상품</dt><dd>{alt.competition} <button className="link" onClick={comp}>같은 업종의 등록 위치</button></dd></div>
             <div><dt>공간과 설비</dt><dd>{alt.spaceAndEquipment}</dd></div><div><dt>직원과 운영</dt><dd>{alt.operations}</dd></div>
           </dl>
           <div className="two pc"><div><h5>장점</h5><ul className="pros">{alt.pros.map((x, i) => <li key={i}>{x}</li>)}</ul></div><div><h5>불리한 조건</h5><ul className="cons">{[...alt.cons, ...alt.risks].map((x, i) => <li key={i}>{x}</li>)}</ul></div></div>
@@ -233,8 +234,10 @@ function Space({ v }) {
             <dl><div><dt>인테리어</dt><dd className="num">{manwon(c.interior)}</dd></div><div><dt>총 필요자금 변화</dt><dd className="num">{c.deltaTarget === 0 ? '기준' : `${c.deltaTarget > 0 ? '+' : '−'}${manwon(Math.abs(c.deltaTarget))}`}</dd></div><div><dt>모집 목표</dt><dd className="num">{manwon(c.target)}</dd></div></dl>
             <ul className="feat">{c.features.slice(0, 4).map((f) => <li key={f}>{f}</li>)}</ul>
             <details><summary>공종별 견적</summary><table className="quote"><tbody>{c.quote?.items.map((q) => <tr key={q.code}><td>{q.label}{q.spec && <small>{q.spec}</small>}</td><td className="num">{manwon(q.amount)}</td></tr>)}</tbody></table><p className="note">{c.quote?.basis}</p></details>
-            <button className="btn wide" onClick={() => open('concept', c.id)}><Icon n="cube" s={14} />3D로 보기</button>
-            <button className="btn wide" onClick={() => set({ tab:'bids', selectedAltId:alt.id, selectedConceptId:c.id })}>이 가안에 입찰하기</button>
+            <div className="concept-actions">
+              <button className="btn" onClick={() => open('concept', c.id)}><Icon n="cube" s={15} />3D로 보기</button>
+              <button className="btn ink" onClick={() => set({ tab:'bids', selectedAltId:alt.id, selectedConceptId:c.id })}>이 가안에 입찰</button>
+            </div>
           </article>))}</div>
         <p className="note">가안 이미지는 예상 모습을 설명하는 콘셉트입니다. 현장 사진·실측·업체 견적이 들어오면 계획과 나란히 비교합니다. 가안 선택은 참여자 투표로 정합니다.</p>
       </Sheet>
@@ -278,7 +281,7 @@ function QaItem({ x }) {
       {x.missing?.length > 0 && <p className="qa-missing"><b>부족한 자료</b>{x.missing.join(' · ')}</p>}
       <footer>
         <span className="mono">{x.asker} · {fmtTime(x.createdAt)} · 사업계획 v{x.planVersion} · IR v{x.irVersion || '—'}</span>
-        {x.status === 'answered' && <button className="link" onClick={() => player.playAnswer(x)}><Icon n="play" s={11} fill />답변 장면 다시 보기</button>}
+        {x.status === 'answered' && <button className="link" onClick={() => player.openAnswer(x)}><Icon n="sound" s={12} />답변 듣기</button>}
         {x.relatedSceneIndex != null && ir?.scenes[x.relatedSceneIndex] && <button className="link" onClick={() => player.openIr(x.relatedSceneIndex, 0)}>관련 설명 듣기 · {ir.scenes[x.relatedSceneIndex].title}</button>}
       </footer>
     </li>
@@ -306,12 +309,21 @@ function IrQa({ v }) {
   const ir = useStore((s) => s.ir); const meta = useStore((s) => s.irMeta); const qa = useStore((s) => s.qa); const askingId = useStore((s) => s.askingId);
   const [q, setQ] = useState('');
   const [ack, setAck] = useState(false);
-  const submit = async (text) => { if (!ack) return toast('질문이 공개된다는 점을 확인해 주세요', 'error'); player.pause('question'); await askQuestion(text, get().player.open ? get().player.scene : null); setQ(''); };
+  const [sending, setSending] = useState(false); // 두 번 눌러 같은 질문이 두 번 올라가지 않게
+  const admin = useStore((s) => s.me?.role === 'admin');
+  const submit = async (text) => {
+    if (sending) return;
+    if (!ack) return toast('질문이 공개된다는 점을 확인해 주세요', 'error');
+    setSending(true);
+    try { player.pause('question'); await askQuestion(text, get().player.open ? get().player.scene : null); setQ(''); }
+    catch { /* askQuestion 이 오류를 알렸다 */ }
+    finally { setSending(false); }
+  };
+  const busy = sending || !!askingId;
   const mins = playbackMinutes(ir);
   return (
     <>
-      <button className="btn sm" onClick={()=>{set({tab:'analysis',selectedAltId:v.plan.recommendedId});setTimeout(()=>document.querySelector('.rv-sheet')?.scrollIntoView({block:'start'}),50);}}>결제 근거와 손익분기 보기</button>
-      <Sheet no="01" label="공개 IR" title={ir ? ir.title : 'IR 준비 중'} right={ir && <span className="mono src">v{ir.version} · 사업계획 v{ir.planVersion}</span>}>
+      <Sheet no="01" label="공개 IR" title={ir ? ir.title : v.status === 'shelved' ? '검증 보류 — IR 없음' : 'IR 준비 중'} right={ir && <span className="mono src">v{ir.version} · 사업계획 v{ir.planVersion}</span>}>
         <NowBasis />
         {ir ? (
           <>
@@ -321,21 +333,22 @@ function IrQa({ v }) {
             {ir.verification && <div className={'verify ' + (ir.verification.passed ? 'ok' : 'warn')}><h5><Icon n={ir.verification.passed ? 'check' : 'warn'} s={14} />검증 AI 점검 {ir.verification.revised ? '· 지적 반영 후 재검증' : ''}</h5><p>{ir.verification.summary}</p>
               {ir.verification.issues.length > 0 && <ul>{ir.verification.issues.map((x, i) => <li key={i}><b>{x.severity === 'high' ? '중요' : '참고'}</b>{x.problem}</li>)}</ul>}</div>}
             <div className="link-row">
+              <button className="btn sm" onClick={() => { set({ tab: 'analysis', selectedAltId: v.plan.recommendedId }); setTimeout(() => document.querySelector('.rv-sheet')?.scrollIntoView({ block: 'start' }), 50); }}><Icon n="chart" s={13} />결제 근거·손익분기</button>
               {meta?.deck && <a className="btn sm" href={meta.deck.url} download><Icon n="download" s={13} />PPT 내려받기</a>}
               {meta?.video && <a className="btn sm" href={meta.video.url} target="_blank" rel="noreferrer"><Icon n="film" s={13} />IR 영상</a>}
               <span className="mono src">음성: {ir.media?.narration ? `${ir.media.narration.voice}` : '없음'} · 작성 {ir.model || ''}</span>
             </div>
           </>
         ) : meta?.producing ? <p className="empty">AI가 IR 대본을 쓰고 검증하는 중입니다. ‘AI 업무’에서 진행 상황을 볼 수 있습니다.</p>
-          : <><p className="empty">아직 IR이 없습니다.</p><button className="btn wide" onClick={requestIr}><Icon n="spark" s={14} />AI에게 IR 작성 맡기기</button></>}
+          : <><p className="empty">{v.status === 'shelved' ? '검증 AI가 이 사업안의 고객·손익 근거가 부족하다고 반박해 IR을 만들지 않았습니다. ‘분석’ 탭에서 반박 내용을 볼 수 있습니다.' : meta?.withheld || '아직 IR이 없습니다.'}</p>{admin && <button className="btn wide" onClick={requestIr}><Icon n="spark" s={14} />AI에게 IR 작성 맡기기</button>}</>}
       </Sheet>
       <Sheet no="02" label="공개 질문" title={`질문과 답변 ${qa.filter((x) => x.status === 'answered').length}`}>
         <form className="ask" onSubmit={(e) => { e.preventDefault(); if (q.trim()) submit(q.trim()); }}>
           <textarea value={q} onChange={(e) => setQ(e.target.value)} placeholder="이 사업에 대해 궁금한 점을 자유롭게 물어보세요" maxLength={300} rows={2} />
           <label className="ack"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />질문과 AI의 답변은 이 사업의 공개 기록으로 남아 다른 방문자도 볼 수 있습니다. 지갑 연결은 필요 없습니다.</label>
-          <button className="btn" disabled={!q.trim() || !!askingId}>{askingId ? 'AI가 답하는 중' : '질문 보내기'}</button>
+          <button className="btn" disabled={!q.trim() || busy}>{askingId ? 'AI가 답하는 중' : sending ? '보내는 중' : '질문 보내기'}</button>
         </form>
-        <div className="chip-row">{SAMPLE_Q.map((s) => <button key={s} className="chip" disabled={!!askingId} onClick={() => submit(s)}>{s}</button>)}</div>
+        <div className="chip-row">{SAMPLE_Q.map((s) => <button key={s} className="chip" disabled={busy} onClick={() => submit(s)}>{s}</button>)}</div>
         <ul className="qa-list">{qa.map((x) => <QaItem key={x.id} x={x} />)}</ul>
         {qa.length === 0 && <p className="empty">아직 질문이 없습니다.</p>}
       </Sheet>
@@ -346,18 +359,40 @@ function IrQa({ v }) {
 function ListingCard() {
   const admin=useStore(s=>s.me?.role==='admin');
   const l = useStore((s) => s.listing);
+  const linked = useStore((s) => l && s.ventures.find((v) => v.listingId === l.id));
   if (!l) return null;
   return (
     <aside className="panel">
       <header className="panel-head plain"><button className="hero-x" onClick={clearSelection} aria-label="닫기"><Icon n="close" s={15} /></button><span className="hero-tag static"><i style={{ background: l.monthlyRent?.value != null ? '#0B7A75' : '#929292' }} />사업 후보지{l.provider === 'daangn_realty' ? ' · 임대 매물' : ''}</span><h1>{l.title}</h1><p className="loc">{l.address}</p></header>
       <div className="panel-body">
         <Sheet no="01" label="확인 상태"><SiteStatus l={l} /></Sheet>
-        <Sheet no="02" label="확보한 자료"><ul className="evidence">{l.evidence.map((e, i) => <li key={i}>{e.text}<small>{e.source} · 수집 {fmtDate(e.fetchedAt)}{e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">원문 보기</a></>}</small></li>)}</ul></Sheet>
-        <Sheet no="03" label="AI 기획"><p className="prose">아직 AI가 이 후보지의 사업을 기획하지 않았습니다. 조사를 맡기면 상권 분석부터 사업 대안, 예산, 인테리어 가안까지 만듭니다.</p>
-          {admin && <button className="btn accent wide" onClick={async () => { try { await post('/api/ai/plan', { listingId: l.id }); toast('AI가 이 후보지의 사업을 기획하기 시작했습니다. 진행 상황은 화면 위쪽에 표시됩니다'); } catch (e) { toast(e.message, 'error'); } }}><Icon n="spark" s={14} />AI에게 이 후보지 기획 맡기기</button>}</Sheet>
+        <ListingInsight listingId={l.id} />
+        <Sheet no="04" label="확보한 자료"><ul className="evidence">{l.evidence.map((e, i) => <li key={i}>{e.text}<small>{e.source} · 수집 {fmtDate(e.fetchedAt)}{e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">원문 보기</a></>}</small></li>)}</ul></Sheet>
+        <Sheet no="05" label="AI 기획">{linked ? <>
+          <p className="prose">AI가 이 자리에서 <b>{linked.name}</b>을(를) 기획했습니다. {linked.status === 'shelved' ? '검증 AI가 사업 논리를 반박해 투자 모집은 보류했습니다.' : '공개 IR과 투자 모집이 열려 있습니다.'}</p>
+          <button className="btn wide" onClick={() => selectVenture(linked.id)}>AI 사업계획 보기</button></> :
+          <p className="prose">아직 AI가 이 후보지의 사업을 기획하지 않았습니다. 조사를 맡기면 상권 분석부터 사업 대안, 예산, 인테리어 가안까지 만듭니다.</p>}
+          {admin && !linked && <button className="btn accent wide" onClick={async () => { try { await post('/api/ai/plan', { listingId: l.id }); toast('AI가 이 후보지의 사업을 기획하기 시작했습니다. 진행 상황은 화면 위쪽에 표시됩니다'); } catch (e) { toast(e.message, 'error'); } }}><Icon n="spark" s={14} />AI에게 이 후보지 기획 맡기기</button>}</Sheet>
       </div>
     </aside>
   );
+}
+
+// 탭이 패널 폭보다 많을 때: 고른 탭을 가운데로 옮기고, 오른쪽에 더 있으면 흐리게 표시한다(polish.css)
+function PanelTabs({ tabs, tab }) {
+  const nav = useRef(null);
+  const sync = () => { const n = nav.current; if (n) n.dataset.end = n.scrollLeft + n.clientWidth >= n.scrollWidth - 4 ? '1' : '0'; };
+  useEffect(() => {
+    const n = nav.current, b = n?.querySelector('button.on');
+    if (n && b) n.scrollTo({ left: Math.max(0, b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2), behavior: 'smooth' });
+    sync(); const t = setTimeout(sync, 400);
+    return () => clearTimeout(t);
+  }, [tab, tabs.length]);
+  return <nav className="tabs" ref={nav} onScroll={sync}>{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={(e) => {
+    const panel = e.currentTarget.closest('aside');
+    panel.scrollTop = Math.min(panel.scrollTop, panel.querySelector('header').offsetHeight);
+    set({ tab: k });
+  }}>{l}</button>)}</nav>;
 }
 
 export default function VenturePanel() {
@@ -382,11 +417,7 @@ export default function VenturePanel() {
         <p className="loc">{[v.listing?.address, v.listing?.floor?.value != null ? `${v.listing.floor.value}층` : null, v.listing?.areaM2?.value ? `${v.listing.areaM2.value}㎡` : null, v.listing?.monthlyRent?.value != null ? `보증금 ${manwon(v.listing.deposit?.value || 0)} / 월 ${manwon(v.listing.monthlyRent.value)}` : null].filter(Boolean).join(' · ')}</p>
         {tab !== 'space' && v.plan?.tagline && <p className="tagline">{v.plan.tagline}</p>}
       </header>
-      <nav className="tabs">{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={(e) => {
-        const panel = e.currentTarget.closest('aside');
-        panel.scrollTop = Math.min(panel.scrollTop, panel.querySelector('header').offsetHeight);
-        set({ tab: k });
-      }}>{l}</button>)}</nav>
+      <PanelTabs tabs={tabs} tab={tab} />
       <div className="panel-body" key={tab}>
         {!hasPlan ? <p className="empty">AI가 이 사업을 조사하고 있습니다.</p>
           : tab === 'pilot' && v.pilot ? <PilotWorkspace key={[v.id, v.planVersion, v.demand.alternativeId].join('/')} v={v} />

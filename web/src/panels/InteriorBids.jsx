@@ -90,8 +90,9 @@ export default function InteriorBids({v}) {
     <Sheet label="업체 제안" title={'접수한 입찰 '+board.offers.length+'건'}>
       {notice && <p role="status" className="note">{notice}</p>}{error && <p role="alert" className="bid-error">{error}</p>}
       {!board.offers.length && <p className="note">아직 접수된 입찰이 없습니다. 업체가 제출하면 견적과 포트폴리오가 여기에 표시됩니다.</p>}
+      {board.offers.some(b=>b.example) && <p className="note bid-example-note">‘예시’ 견적은 AI 가안의 공종별 견적을 바탕으로 만든 시연용 견적입니다. 실제 업체가 제출한 견적과 함께 비교할 수 있고, 업체 선정·지급 대상은 아닙니다.</p>}
       <ul className="bid-list">{board.offers.map(b=><li key={b.id} id={'bid-'+b.id} className={newBid===b.id?'bid-new':''}>
-        <header><Tag>{board.awarded?.id===b.id?'선정':b.type==='alternative'?'업체 대안':'가안 시공'}</Tag><b>{b.company}</b></header>
+        <header><Tag>{board.awarded?.id===b.id?'선정':b.type==='alternative'?'업체 대안':'가안 시공'}</Tag><b>{b.company}</b>{b.example && <span className="bid-example" title="AI 가안의 공종별 견적을 바탕으로 만든 시연용 견적입니다. 업체 선정·지급 대상이 아닙니다.">예시</span>}</header>
         {b.createdAt && <time className="bid-date" dateTime={b.createdAt}>제출 {new Date(b.createdAt).toLocaleDateString('ko-KR')}</time>}
         <h4>{b.title || b.reference?.name || '업체 견적'}</h4>
         <div className="bid-numbers"><strong>{money(b.amount)}</strong><span>{b.days?'공사 '+b.days+'일':'공사 기간 미기재'}</span></div>

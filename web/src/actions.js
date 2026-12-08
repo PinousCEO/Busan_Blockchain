@@ -1,6 +1,6 @@
 import { api, post } from './api.js';
 import { get, set, toast } from './store.js';
-import { twinRef, playAnswer, closeIr } from './ir/player.js';
+import { twinRef, openAnswer, closeIr } from './ir/player.js';
 
 const mine = new Set(); // 내가 보낸 질문(답이 오면 자동 재생)
 
@@ -34,7 +34,7 @@ export async function loadVenture(id,onPrimaryReady) {
 }
 
 export async function selectVenture(id, { fly = true, tab, alternativeId = null, conceptId = null, spaceComparison = false, photoUrl = null, onPrimaryReady } = {}) {
-  if (get().player.open) closeIr();
+  if (get().player.open || get().player.answer || get().answerCard) closeIr();
   set({ ventureId: id, listingId: null, venture: null, zone: null, ir: null, qa: [], scenes: null, hud: null, stage: null, overrides: {}, selectedAltId: alternativeId, selectedConceptId: conceptId, tab: tab || 'overview' });
   const v = await loadVenture(id,onPrimaryReady);
   if (!v) return;
@@ -51,21 +51,26 @@ export async function selectVenture(id, { fly = true, tab, alternativeId = null,
 }
 
 export async function selectListing(id) {
-  if (get().player.open) closeIr();
-  const l = await api(`/api/listings/${id}`);
-  set({ listingId: id, listing: l, ventureId: null, venture: null, ir: null, qa: [], zone: null, hud: null, stage: null, district: l.sigungu });
+  if (get().player.open || get().player.answer || get().answerCard) closeIr();
+  // 먼저 선택을 바꾸고, 응답이 왔을 때 여전히 같은 후보지를 보고 있을 때만 반영한다(빠르게 다른 곳을 누른 경우)
+  set({ listingId: id, listing: null, ventureId: null, venture: null, ir: null, qa: [], zone: null, hud: null, stage: null });
+  let l;
+  try { l = await api(`/api/listings/${id}`); }
+  catch (e) { if (get().listingId === id) { set({ listingId: null }); toast('후보 공간을 불러오지 못했습니다: ' + e.message, 'error'); } return; }
+  if (get().listingId !== id) return;
+  set({ listing: l, district: l.sigungu });
   twinRef.current?.flySite(l, { zoom: 16.4 });
   try { const zone = await loadZone(l.lat, l.lng); if (get().listingId === id) { set({ zone }); twinRef.current?.setZone(zone, l); } } catch { /* ignore */ }
 }
 
 export function goHome() {
-  if (get().player.open) closeIr();
+  if (get().player.open || get().player.answer || get().answerCard) closeIr();
   set({ ventureId: null, venture: null, listingId: null, listing: null, zone: null, ir: null, qa: [], hud: null, stage: null, district: null, storeCard: null, leftTab: 'regions', acct: null });
   const t = twinRef.current; t?.setZone(null, null); t?.selectDistrict(null); t?.flyHome();
 }
 
 export function clearSelection() {
-  if (get().player.open) closeIr();
+  if (get().player.open || get().player.answer || get().answerCard) closeIr();
   set({ ventureId: null, venture: null, listingId: null, listing: null, zone: null, ir: null, qa: [], hud: null, stage: null });
   twinRef.current?.setZone(null, null);
 }
@@ -92,7 +97,7 @@ export async function requestPlan(sigungu) {
 let ventureTimer = null;
 export function onServerEvent(ev) {
   if (ev.type === 'notify' && get().me) set((s) => ({ noticeTick: (s.noticeTick || 0) + 1 }));
-  if (['funding', 'gov', 'work', 'ops', 'notify'].includes(ev.type) && (!ev.ventureId || ev.ventureId === get().ventureId)) set((s) => ({ ev: { ...(s.ev || {}), [ev.type]: ((s.ev || {})[ev.type] || 0) + 1 } }));
+  if (['funding', 'gov', 'work', 'ops', 'notify', 'interest'].includes(ev.type) && (!ev.ventureId || ev.ventureId === get().ventureId)) set((s) => ({ ev: { ...(s.ev || {}), [ev.type]: ((s.ev || {})[ev.type] || 0) + 1 } }));
   if (ev.type === 'task') {
     // 공개 목록에 없는 사업(검증용)의 업무는 그 사업을 보고 있을 때만 표시
     if (ev.task.venture_id && ev.task.venture_id !== get().ventureId && !get().ventures.some((v) => v.id === ev.task.venture_id)) return;
@@ -102,7 +107,7 @@ export function onServerEvent(ev) {
     ventureTimer = setTimeout(async () => { await reloadVentures(); reloadListings(); if (ev.ventureId && ev.ventureId === get().ventureId) loadVenture(ev.ventureId); }, 300);
   } else if (ev.type === 'qa' && ev.ventureId === get().ventureId) {
     set((s) => ({ qa: [ev.qa, ...s.qa.filter((x) => x.id !== ev.qa.id)].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)), askingId: s.askingId === ev.qa.id && ev.qa.status !== 'pending' ? null : s.askingId }));
-    if (mine.has(ev.qa.id) && ev.qa.status === 'answered') { mine.delete(ev.qa.id); playAnswer(ev.qa); }
+    if (mine.has(ev.qa.id) && ev.qa.status === 'answered') { mine.delete(ev.qa.id); openAnswer(ev.qa); }
     if (mine.has(ev.qa.id) && ev.qa.status === 'failed') { mine.delete(ev.qa.id); toast(ev.qa.answer, 'error'); }
   }
 }

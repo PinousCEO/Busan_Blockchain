@@ -1,0 +1,25 @@
+.answer-card {
+  position: absolute; z-index: 9; bottom: var(--gap);
+  left: calc(var(--rail) + var(--gap) * 2); right: calc(var(--panel) + var(--gap) * 2);
+  max-width: 520px; margin: 0 auto; padding: 18px 20px 16px;
+  background: #fff; border-radius: 20px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+  display: flex; flex-direction: column; gap: 10px; max-height: min(52vh, 460px);
+  animation: acIn 0.35s var(--e) both;
+}
+@keyframes acIn { from { opacity: 0; transform: translateY(14px); } }
+.answer-card header { display: flex; align-items: center; justify-content: space-between; }
+.answer-card .ac-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--accent); }
+.answer-card .ac-x { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--bg2); color: var(--ink); }
+.answer-card .ac-x:hover { background: var(--hair2); }
+.answer-card .ac-q { margin: 0; font-size: 15px; font-weight: 650; line-height: 1.45; color: var(--ink); }
+.answer-card .ac-a { margin: 0; font-size: 14.5px; line-height: 1.65; color: var(--ink); overflow-y: auto; min-height: 0; }
+.answer-card .ac-missing { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink2); }
+.answer-card .ac-missing b { margin-right: 6px; color: var(--warn); font-weight: 700; }
+.answer-card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
+.answer-card .ac-play { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 650; }
+.answer-card .ac-play:hover, .answer-card .ac-play.on { background: var(--accent); }
+.answer-card .ac-meta { font-size: 12px; color: var(--ink3); text-align: right; }
+@media (max-width: 1180px) { .answer-card { right: var(--gap); } }
+@media (max-width: 900px) {
+  .answer-card { left: 12px; right: 12px; bottom: 12px; max-width: none; z-index: 30; max-height: 60vh; border-radius: 18px; }
+}

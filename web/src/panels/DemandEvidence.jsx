@@ -4,13 +4,18 @@ import { useStore } from '../store.js';
 
 export default function DemandEvidence({v,alt}) {
   const member=useStore(s=>s.me?.id);
+  return <PlanEvidence key={JSON.stringify([v.id,v.planVersion,alt.id,member])} v={v} alt={alt}/>;
+}
+
+function PlanEvidence({v,alt}) {
   const path='/api/ventures/'+v.id+'/demand-evidence';
   const [data,setData]=useState(null),[error,setError]=useState(''),[version,refresh]=useState(0),[busy,setBusy]=useState(false);
   useEffect(()=>{
     let active=true;
-    api(path+'?alternative='+encodeURIComponent(alt.id)).then(d=>{if(active){setData(d);setError('');}},e=>{if(active)setError(e.message);});
+    const query = new URLSearchParams({ alternative: alt.id, planVersion: String(v.planVersion) });
+    api(path+'?'+query).then(d=>{if(active){setData(d);setError('');}},e=>{if(active){setData(null);setError(e.message);}});
     return ()=>{active=false;};
-  },[path,alt.id,v.planVersion,member,version]);
+  },[path,alt.id,v.planVersion,version]);
   async function submit(e) {
     e.preventDefault();const form=e.currentTarget,values=Object.fromEntries(new FormData(form));
     setBusy(true);

@@ -17,6 +17,7 @@ let state = {
   ir: null, irMeta: null, qa: [], scenes: null, listing: null, storeCard: null, askingId: null, lastTool: null,
   player: { open: false, playing: false, scene: 0, beat: 0, resume: null, rate: 1, muted: false, voice: (typeof localStorage !== 'undefined' && localStorage.getItem('bt.voice')) || 'server' },
   stage: null,               // 중앙 무대: { type:'space'|'slide'|'video'|'photos', ... }
+  answerCard: null,          // 발표 밖에서 다시 보는 질문 답변: { qa, playing }
   tasks: [], running: {},
   acct: null,                // 오른쪽 위 계정 영역: null | 'login' | 'join' | 'me'
   me: null,                  // 로그인한 회원

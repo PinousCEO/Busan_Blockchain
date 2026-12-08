@@ -90,7 +90,7 @@ function Layers() {
   const tl = (k) => { const next = { ...layersOn, [k]: !layersOn[k] }; set({ layersOn: next }); twinRef.current?.setLayers(next); };
   const venture = useStore((s) => s.venture); const [compOn, setCompOn] = useState(false);
   const comp = () => { const alt = venture?.plan?.alternatives?.find((a) => a.id === (venture.plan.selectedAlternativeId || venture.plan.recommendedId)); if (!alt) return; const on = !compOn; setCompOn(on);
-    if (on) showCue({ camera: { target: 'zone', zoom: 15.2 }, ring: 500, show: { type: 'competitors', subs: archetype(alt.typeId).competitorSubs, radius: 500, label: `경쟁 시설(${archetype(alt.typeId).competitorSubs.join('·')})` } }); else { twinRef.current?.clearCue(); set({ hud: null }); } };
+    if (on) showCue({ camera: { target: 'zone', zoom: 15.2 }, ring: 500, show: { type: 'competitors', subs: archetype(alt.typeId).competitorSubs, radius: 500, label: `${archetype(alt.typeId).competitorSubs.join('·')} 등록 위치` } }); else { twinRef.current?.clearCue(); set({ hud: null }); } };
   return (
     <div className="rail-body">
       <h2 className="rail-title">지도 레이어</h2>
@@ -99,7 +99,7 @@ function Layers() {
       <ul className="toggles">{Object.entries(GROUPS).map(([g, v]) => <li key={g}><button className={groupsOn[g] ? 'on' : ''} onClick={() => tg(g)}><i className="sw" style={{ background: v.color }} />{v.label}<span>{counts[g] ?? ''}</span><i className="tg" /></button></li>)}</ul>
       <h4>지도 항목</h4>
       <ul className="toggles">{[['ventures', '사업 위치'], ['listings', '사업 후보지'], ['stores', '점포'], ['hours', '금요일 21시 영업 기록 점포'], ['facilities', '주변 시설'], ['buildings', '3D 건물'], ['grid', '상가 밀도'], ['districts', '구·군 경계']].map(([k, l]) => <li key={k}><button className={layersOn[k] ? 'on' : ''} onClick={() => tl(k)}>{l}<i className="tg" /></button></li>)}
-        {venture?.plan?.alternatives && <li><button className={compOn ? 'on' : ''} onClick={comp}>경쟁 시설(추천안 업종, 반경 500m)<i className="tg" /></button></li>}</ul>
+        {venture?.plan?.alternatives && <li><button className={compOn ? 'on' : ''} onClick={comp}>추천안 관련 업종의 등록 위치 · 500m<i className="tg" /></button></li>}</ul>
       <h4>자료 범위</h4>
       <ul className="coverage">
         <li><b>부산 전체(개략)</b>지형·해안·도로·건물 윤곽, 구·군 경계, 상가 밀도</li>

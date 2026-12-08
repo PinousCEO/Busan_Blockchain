@@ -7,6 +7,26 @@ import { IR_CHAPTERS } from '../shared/policy.js';
 process.env.DB_FILE = ':memory:';
 const { nearbyGrocers } = await import('../server/lib/commerce.js');
 const { validateScript } = await import('../server/lib/ir.js');
+const { pitchOffers } = await import('../server/ai/pitch.js');
+
+test('발표의 상품 비교에는 선택한 대안의 점포별 판매 근거만 쓴다', () => {
+  const source = 'https://example.com/menu';
+  const offer = { source, observed: '찬방 메뉴에는 장조림이 있다.', comparison: { seller: '찬방', offer: '장조림' } };
+  const location = { source, observed: '동네마트가 등록되어 있다.' };
+  const other = { source, observed: '펫숍에서 간식을 판다.', comparison: { seller: '펫숍', offer: '간식' } };
+  const plan = [{ marketEvidence: [location, offer, { ...offer, observed: '찬방이 등록되어 있다.' }] }, { marketEvidence: [other] }];
+  assert.deepEqual(pitchOffers(plan[0]).map(x => x.seller), ['찬방']);
+  assert.deepEqual(pitchOffers(plan[1]).map(x => x.seller), ['펫숍']);
+  assert.deepEqual(pitchOffers({}), []);
+  const brief = { recommendation: { id: 'food' } };
+  const cues = { site: {}, comp_food: {}, comp_pet: {} };
+  const scenes = IR_CHAPTERS.map(({ key }) => ({ chapter: key, beats: [{ cue_id: 'site', text: '예약 수령을 위한 매장 가안입니다.' }] }));
+  const counter = scenes.find(s => s.chapter === 'counter').beats[0];
+  counter.cue_id = 'comp_pet';
+  assert.ok(validateScript(scenes, brief, cues).some(err => err.includes('다른 사업 대안')));
+  counter.cue_id = 'comp_food';
+  assert.deepEqual(validateScript(scenes, brief, cues), []);
+});
 
 test('상호와 지번이 같은 마트의 두 등록 주소를 함께 보존한다', () => {
   const store = { sub: '슈퍼마켓', name: '동네마트', parcel: '123-4' };

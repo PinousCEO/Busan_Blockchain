@@ -1,0 +1,38 @@
+/* 여백·정렬 정리(theme-air.css 다음에 읽는다) */
+
+/* 사업 탭: 탭이 넘치면 오른쪽을 흐리게 해 더 있다는 것을 보여 주고, 끝까지 넘기면 흐림을 없앤다 */
+.venture-panel .tabs { gap: 20px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
+.venture-panel .tabs[data-end='1'] { -webkit-mask-image: none; mask-image: none; }
+.venture-panel .tabs button { font-size: 14px; }
+
+/* 인테리어 가안 카드 */
+.concepts { gap: 14px; }
+.concepts article { padding: 0 18px 18px; }
+.concepts .swatches { margin: 0 -18px 16px; }
+.concepts header { display: flex; align-items: center; gap: 8px; }
+.concepts header h5 { margin: 0; }
+.concepts header span { margin-left: auto; }
+.concepts p { margin: 8px 0 12px; line-height: 1.55; color: var(--ink2); }
+.concepts .feat { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.concepts .feat li { padding-left: 14px; line-height: 1.5; }
+.concepts .feat li::before { top: 9px; width: 5px; height: 5px; }
+.concepts details { margin-top: 12px; }
+.concept-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.concept-actions .btn { width: auto; height: 42px; padding: 0 10px; gap: 6px; border-radius: 10px; font-size: 14px; }
+.concept-actions .btn.ink { background: var(--ink); border-color: var(--ink); color: #fff; }
+.concept-actions .btn.ink:hover:not(:disabled) { background: #000; }
+
+/* 발표 중 슬라이드: 지도 위쪽에 띄우고 아래 꼬리로 매물을 가리킨다(App.jsx dockedPadding 과 같은 높이) */
+@media (min-width: 901px) {
+  .app.ir-on .stage.docked { top: var(--top); bottom: auto; height: min(50vh, 460px); place-items: start center; right: var(--gap); grid-template-rows: auto; }
+  .stage.docked > .slide, .stage.docked > .stage-video { height: auto; max-height: none; align-self: start; }
+  .app.ir-on.has-panel .stage.docked { right: calc(var(--panel) + var(--gap) * 2); }
+  .stage.docked > .slide, .stage.docked > .stage-video { position: relative; overflow: visible; transform-origin: top center; max-width: 100%; }
+  .stage.docked > .slide::after, .stage.docked > .stage-video::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 16px; height: 16px; background: #fff; transform: translateX(-50%) rotate(45deg); box-shadow: 3px 3px 6px rgba(0, 0, 0, 0.08); border-radius: 0 0 4px 0; }
+  .stage.docked .stage-close { display: none; }
+  .app.ir-on .hud { top: auto; bottom: 214px; }
+}
+
+/* 버튼 줄: 카드 안 버튼들의 높이와 간격을 맞춘다 */
+.sheet-sec .link-row { margin-top: 14px; gap: 8px; }
+.sheet-sec .link-row .btn.sm { height: 36px; padding: 0 12px; gap: 6px; border-radius: 9px; }

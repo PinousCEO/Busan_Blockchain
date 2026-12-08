@@ -193,7 +193,7 @@ export async function buildDeck(ventureId) {
   s.addTable([[head('자료'), head('제공'), head('기준일'), head('수집일'), head('비고')], ...datasets.map((d) => [cell(d.title, { fontSize: 10 }), cell(d.provider, { fontSize: 9.5 }), cell(String(d.base_date || '').slice(0, 10), { fontSize: 9.5 }), cell(String(d.fetched_at || '').slice(0, 10), { fontSize: 9.5 }), cell(d.note || '', { fontSize: 9, color: GREY })])],
     { x: 0.45, y: 1.45, w: 12.43, colW: [3.2, 2.6, 1.2, 1.2, 4.23], border: { type: 'solid', color: 'D0CBC0', pt: 0.5 }, rowH: 0.4 });
   if (ir?.verification) s.addText(`검증 AI 점검(${ir.verification.passed ? '통과' : '지적 남음'}${ir.verification.revised ? ' · 지적 반영 후 재검증' : ''}): ${ir.verification.summary}`, { x: 0.45, y: 3.6, w: 12.43, h: 1.6, fontFace: FONT, fontSize: 11, color: INK, valign: 'top' });
-  s.addText('지도: OpenFreeMap © OpenMapTiles, © OpenStreetMap contributors · 지형: Mapzen Terrarium · 확보하지 못한 자료: 유동인구, 매출, 개별 메뉴판, 임대 시세', { x: 0.45, y: 6.5, w: 12.43, h: 0.4, fontFace: FONT, fontSize: 9.5, color: GREY });
+  s.addText('지도 © OpenFreeMap · OpenMapTiles · OpenStreetMap contributors   |   지형 Mapzen Terrarium', { x: 0.45, y: 6.5, w: 12.43, h: 0.4, fontFace: FONT, fontSize: 9.5, color: GREY });
 
   const dir = path.join(config.dataDir, 'gen', ventureId);
   fs.mkdirSync(dir, { recursive: true });

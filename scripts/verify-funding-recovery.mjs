@@ -9,6 +9,19 @@ const {seedSolanaDemo}=await import('./seed-solana-demo.mjs');
 const {join}=await import('../server/auth.js');
 seedSolanaDemo();
 const id='v_solana_demo';
+test('지출 조건에는 같은 사업의 의결과 공정 검수만 반영한다', async () => {
+  assert.equal(F.getSpend('missing-spend'), null);
+  await assert.rejects(F.executeSpend('missing-spend'), { status: 404 });
+  for (const [suffix, venture] of [['local', id], ['other', 'another-shop']]) {
+    q.run("INSERT INTO proposals(id,venture_id,status) VALUES(?,?,'passed')", 'approval-'+suffix, venture);
+    q.run('INSERT INTO work_items(id,venture_id,result) VALUES(?,?,?)', 'inspection-'+suffix, venture, JSON.stringify({inspection:'passed'}));
+    const spend=F.createSpend({ventureId:id,title:'공정 검수 검증',budgetCode:'equipment',payeeName:'검증 납품사',amount:10000,
+      needsVote:true,proposalId:'approval-'+suffix,workItemId:'inspection-'+suffix});
+    const gates=spend.conditions.filter(c=>['proposal','inspection'].includes(c.type));
+    assert.deepEqual(gates.map(c=>c.met), [venture===id,venture===id]);
+    if (venture!==id) assert.throws(()=>F.linkSpendProposal(spend.id,'approval-other'),{status:409});
+  }
+});
 const members=Array.from({length:10},(_,i)=>join('검증회원'+i,'fixture-password'));
 for(const [i,m] of members.entries()) q.run("INSERT INTO deposits(id,venture_id,member_id,wallet,amount,status,units) VALUES(?,?,?,?,10000,'confirmed',10000)",'d'+i,id,m.id,'fixture-wallet'+i);
 test('출석 5/10·6/10, 찬반 동수 및 선택지 동률',()=>{

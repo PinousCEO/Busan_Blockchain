@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { Connection, Keypair, PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
@@ -141,7 +142,16 @@ async function simulateSiteFailure(root, staff) {
 }
 
 async function auditTransfers(root, record, participants) {
-  const rows = (await api(root + '/chain')).txs.filter(r => ['deposit', 'refund'].includes(r.kind));
+  // 공개 RPC의 요청 제한으로 환급 확인이 지연되면 서버가 같은 지급 건을 다시 확인한다.
+  const deadline = Date.now() + 180_000;
+  let rows;
+  for (;;) {
+    rows = (await api(root + '/chain')).txs.filter(r => ['deposit', 'refund'].includes(r.kind));
+    const refunded = rows.filter(r => r.kind === 'refund' && r.status === 'confirmed').length;
+    if (refunded >= participants.length) break;
+    if (Date.now() >= deadline) throw new Error('환급 영수증 확인 지연 · ' + record.scenarioId + ' · ' + refunded + '/' + participants.length + '건');
+    await wait(3000);
+  }
   const transfers = [];
   for (const r of rows) {
     const incoming = r.kind === 'deposit';
@@ -181,7 +191,6 @@ async function run() {
   assert.ok(amounts.every(n => n <= 200000000), '각 모의 지갑의 지급 한도를 확인하세요.');
   const status = await preflight(amounts.length);
   const { config } = await import('../server/config.js');
-  const { matchesEscrowDemo } = await import('../server/lib/escrow-demo.js');
   const code = process.env.ADMIN_CODE || fs.readFileSync(path.join(config.keysDir, 'admin-code.txt'), 'utf8').trim();
   const staff = await api('/api/auth/join', { nickname: '시연' + stamp, passcode: randomUUID() });
   await api('/api/auth/admin', { code }, staff.token);
@@ -215,7 +224,16 @@ async function run() {
     scenarioId: ventureId, source: { id: source.id, planVersion: source.planVersion, alternativeId: source.active.alternativeId,
       conceptId: source.active.conceptId, target: source.active.target }, opened: { signature: opened.signature, slot: creation.slot },
     participants: participants.map(({ wallet, tokenAccount, funded, fundingSignature }) => ({ wallet, tokenAccount, funded, fundingSignature })) };
-  record.transfers = await auditTransfers(root, record, participants);
+  await verifyAndSaveReceipts(record, source, participants);
+}
+
+export async function verifyAndSaveReceipts(record, source, participants) {
+  const { config } = await import('../server/config.js');
+  const { matchesEscrowDemo } = await import('../server/lib/escrow-demo.js');
+  const ventureId = record.scenarioId, sourceId = source.id;
+  assert.equal(record.cluster, cluster);
+  checkGenesis(cluster, record.genesis);
+  record.transfers = await auditTransfers('/api/ventures/' + ventureId, record, participants);
   record.verifiedAt = new Date().toISOString();
   assert.ok(matchesEscrowDemo(record, source), '참여자 원금·금고 잔액·슬롯을 처음부터 끝까지 대조');
   if (!local) {
@@ -230,4 +248,6 @@ async function run() {
   console.log('환급 ' + participants.length + '건 확인 · 지갑별 원금 복구 · 금고 잔액 0 KRWT\n' + output);
 }
 
-try { await run(); } catch (e) { console.error(e.message); process.exitCode = 1; }
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try { await run(); } catch (e) { console.error(e.message); process.exitCode = 1; }
+}

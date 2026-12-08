@@ -86,7 +86,7 @@ defineServer({
         return { terms, radius_m, approximate_center: !!listing.locationApprox, records: rows.length, locations_count: locations.length,
           nearest: locations.slice(0, 30), source: C.registrySource(), limits: '등록 위치 기준. 현재 상품·가격·영업 여부와 배달·온라인 대안은 별도 자료가 필요합니다. 검색 결과 0건으로 공급 부족을 판단할 수 없습니다.' };
       } },
-    { name: 'find_competitors', title: '경쟁점 조회', description: '업종 소분류 이름 목록에 해당하는 등록 업소를 거리순으로 찾는다. 150m·300m·500m 내 개수와 가장 가까운 곳들을 돌려준다.',
+    { name: 'find_competitors', title: '비교할 업종의 등록 점포', description: '현재 검토하는 대안의 업종 소분류에 해당하는 등록 업소를 거리순으로 찾는다. 개별 점포의 상품·서비스는 해당 점포의 메뉴나 취급 품목 자료에서 확인한다.',
       input: { lat, lng, subcategories: z.array(z.string()).min(1).describe("상가정보 소분류명. 예: ['아이스크림/빙수'], ['카페'], ['빵/도넛','떡/한과']"), radius_m: z.number().int().max(1500).default(500) },
       handler: async (a) => { const r = C.competitors(a.lat, a.lng, a.subcategories, a.radius_m); return { ...r, _summary: `${a.subcategories.join('·')} ${a.radius_m}m 내 ${r.count}곳` }; } },
     { name: 'opening_hours_at', title: '시간대 영업 점포', description: '특정 요일·시각에 영업 중으로 기록된 점포 수(OSM opening_hours가 있는 점포만). 유동인구가 아니다. day: 0=월…6=일.',
@@ -120,7 +120,10 @@ defineServer({
 const BUDGET_TEXT = /^(예산|민감도)|설립비|모집액|월 손익|손익분기/;
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const altSchema = z.object({
-  market_evidence: z.array(z.object({ source: z.string().trim().min(1), observed: z.string().trim().min(1), implication: z.string().trim().min(1) })).default([]).describe("이 입지의 고객 구매행동, 대체재의 상품·가격·시간, 결제 규모를 조사한 원문 URL 또는 자료명·조회 조건과 기준일. 없으면 빈 배열."),
+  market_evidence: z.array(z.object({
+    source: z.string().trim().min(1), observed: z.string().trim().min(1), implication: z.string().trim().min(1),
+    comparison: z.object({ seller: z.string().trim().min(1), offer: z.string().trim().min(1) }).optional(),
+  })).default([]).describe('이 대안에서 확인한 구매행동·대체 상품·결제 규모와 관측 범위. 특정 점포에서 같은 용도의 상품을 확인한 경우에만 comparison에 점포명과 실제 상품을 쓰고, observed에 둘을 명시하고 source에 해당 점포의 상품 원문 URL을 넣는다.'),
   type_id: z.string().describe('list_business_types 의 type_id'),
   name: z.string().describe('이 사업안의 이름(상호 가제 가능)'),
   tagline: z.string().describe('한 줄 설명'),
@@ -136,7 +139,7 @@ const altSchema = z.object({
     share_pct: z.number().min(0).max(100).describe('예상 이용 가운데 이 고객군의 비중(%)'),
   })).min(1).max(5).describe('고객군별 논리. "근처에 시설이 있다"만으로는 고객이 되지 않는다. screen_business_types 의 notCustomers 에 해당하는 사람을 넣지 말 것'),
   relation_to_area: z.string().describe('주변 상권과의 관계'),
-  competition: z.string().describe('주요 경쟁점(이름·거리)과 대응'),
+  competition: z.string().describe('이 대안과 비교할 상품·서비스, 해당 점포에서 확인한 근거와 구매 상황의 차이. 점포별 자료가 없으면 확인 범위를 쓴다.'),
   space_and_equipment: z.string(), operations: z.string().describe('필요 인력과 운영 방식'),
   assumption_overrides: z.record(z.string(), z.number()).default({}).describe('사업 유형 기준 가정에서 바꿀 값. 키: dailyVisitors, ticket, cogsRate, openDays, areaM2, equipment, initialInventory, utilities, adsMonthly, miscMonthly'),
   assumption_reasons: z.array(z.object({ field: z.string(), reason: z.string() })).default([]).describe('바꾼 가정마다 이유'),

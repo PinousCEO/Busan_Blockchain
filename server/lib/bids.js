@@ -62,7 +62,7 @@ export function bidBoard(id, member) {
   }
   const offers = bids(id).map(b => {
     const walletReady=!!b.walletReady;
-    return {id:b.id,company:b.company,amount:b.amount,days:b.days,type:b.type || 'base',title:b.title,scope:b.scope,
+    return {id:b.id,company:b.company,amount:b.amount,days:b.days,type:b.type || 'base',title:b.title,scope:b.scope,example:!!b.example,
       portfolioUrl:b.portfolioUrl || null,reference:b.reference,createdAt:b.createdAt,own:!!member && b.memberId===member.id,
       walletReady,eligible:applicable(b,ref),files:filesByBid.get(b.id) || []};
   });
@@ -103,6 +103,36 @@ export async function readBidFiles(upload={}) {
   }
   return files;
 }
+// 시연용 예시 견적: 실제 업체 입찰이 아직 없는 모집 사업에 AI 가안의 공종별 견적을 바탕으로 3건을 넣는다.
+// 화면에 '예시'로 표시하고, 수취 지갑이 없어 업체 선정 투표·지급 대상이 되지 않는다. 실제 입찰과 함께 보인다.
+const EXAMPLE_VENDORS = [
+  { company: '해온공간', rate: 0.96, days: 21, note: '공정별 사진 보고, 준공 후 1년 하자 보수' },
+  { company: '바름시공 부산', rate: 1.06, days: 16, note: '야간·주말 공정으로 공사 기간 단축, 영업 준비 기간 확보' },
+  { company: '모퉁이디자인랩', rate: 0.88, days: 25, alternative: true },
+];
+export function seedExampleBids(id) {
+  const v = ventureView(id, { light: true });
+  // 검증 보류 사업도 가안과 업체 견적을 비교해 볼 수 있게 넣는다(입찰 접수는 닫혀 있다)
+  if (!v?.active?.conceptId || construction(id).vendor || !(mayBid(v) || v.status === 'shelved')) return 0;
+  if (q.get("SELECT 1 FROM reports WHERE venture_id=? AND kind='quote' AND json_extract(data,'$.example')=1", id)) return 0;
+  const ref = reference(v), alt = v.plan.alternatives.find((a) => a.id === ref.alternativeId);
+  const c = alt.concepts.find((x) => x.id === ref.conceptId);
+  const items = (c.quote?.items || []).map((x) => x.label).filter(Boolean);
+  const round = (n) => Math.round(n / 10000) * 10000;
+  return tx(() => EXAMPLE_VENDORS.map((x, i) => {
+    const bid = { type: x.alternative ? 'alternative' : 'base', reference: ref, example: true,
+      title: x.alternative ? `${c.name} — 기성 집기 조합안` : ref.name, company: x.company, portfolioUrl: null,
+      amount: round(ref.estimate * x.rate), days: x.days, wallet: null, memberId: null };
+    const scope = x.alternative
+      ? `목공 제작 카운터·선반 대신 기성 집기와 쇼케이스를 조합해 공사비를 줄인 안입니다. 바닥은 기존 마감을 연마·코팅하고, 조명·간판은 가안과 같게 시공합니다. 포함: ${items.slice(0, 4).join(', ') || '내부 마감, 전기, 간판'}.`
+      : `AI 가안 "${ref.name}" 그대로 시공합니다. 포함: ${items.join(', ') || '철거, 내부 마감, 전기, 간판'}. ${x.note}.`;
+    const stamp = new Date(Date.now() - (EXAMPLE_VENDORS.length - i) * 3600e3).toISOString();
+    q.run("INSERT INTO reports(id,venture_id,kind,author,author_role,body,data,photos,taken_at,created_at) VALUES(?,?,'quote',?,'bidder',?,?,'[]',?,?)",
+      uid('rp_'), id, x.company, scope, J(bid), stamp, stamp);
+    return 1;
+  }).length);
+}
+
 export function submitBid(member,id,body,files=[]) {
   return tx(()=>{
     const v=project(id);

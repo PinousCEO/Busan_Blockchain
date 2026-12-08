@@ -127,7 +127,11 @@ export class Director {
     const b = new maplibregl.LngLatBounds();
     for (const poly of f.geometry.coordinates) for (const p of poly[0]) b.extend(p);
 
-    this.map.fitBounds(b, { padding: { top: 90, bottom: 90, left: 360, right: 460 }, pitch: 48, bearing: -12, duration: 1600, maxZoom: 13.4 });
+    // 지도에 이미 걸린 패널 여백에 더하지 않고, 지금 화면의 패널 여백 + 30px를 절대값으로 쓴다
+    // (더하면 1600px보다 좁은 화면에서는 구역이 들어갈 자리가 없어 지도가 움직이지 않는다)
+    const pad = this.padding(), m = 30;
+    this.map.fitBounds(b, { padding: { top: pad.top + m, bottom: pad.bottom + m, left: pad.left + m, right: pad.right + m }, absolutePadding: true,
+      pitch: 48, bearing: -12, duration: 1600, maxZoom: 13.4 });
   }
 
   setVentures(list, selectedId) {
@@ -223,6 +227,8 @@ export class Director {
   flyHome() { this.fly({ ...BUSAN_VIEW, duration: 2400 }); }
   flySite(site, o = {}) { this.fly({ center: [site.lng, site.lat], zoom: o.zoom ?? 16.6, pitch: o.pitch ?? 58, bearing: o.bearing ?? 24, padding: this.padding(), ...o }); }
   padding() { return this.h.padding?.() || { top: 60, bottom: 60, left: 40, right: 40 }; }
+  // 화면 여백만 바꾼다: 지금 가운데 있던 지점이 새 빈 곳의 가운데로 옮겨 간다
+  refit() { this.map.easeTo({ padding: this.padding(), duration: 700 }); }
   // ── 발표 큐 ──────────────────────────────────────────────────────────────
   clearCue() {
     this.cueActive = false; this._cueFacil = false; this._cueHours = false;
@@ -319,7 +325,7 @@ export class Director {
       this.map.setFilter('stores-hl', selFilter({ subs: show.subs, radius: show.radius || 500 }));
       this.map.getSource('links').setData({ type: 'FeatureCollection', features: items.slice(0, 8).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[site.lng, site.lat], [s.lng, s.lat]] } })) });
       this._lift(items, INK, { tags: 6 });
-      hud = { label: show.label || '같은 업종', value: `${items.length}곳`, note: `반경 ${show.radius || 500}m · 가장 가까운 곳 ${items[0] ? items[0].d + 'm' : '없음'}` };
+      hud = { label: show.label || '관련 업종 등록 위치', value: `${items.length}건`, note: `상가정보 반경 ${show.radius || 500}m${items[0] ? ' · 가장 가까운 등록 위치 ' + items[0].d + 'm' : ''} · 개별 판매 품목 미확인` };
     } else if (show.type === 'facilities') {
       this._cueFacil = true; this._applyLayerVisibility();
       const R2 = (a, b) => Math.round(Math.hypot((a.lng - b.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180), (a.lat - b.lat) * 110540));

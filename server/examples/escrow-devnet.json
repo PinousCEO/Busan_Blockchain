@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "cluster": "devnet",
+  "genesis": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  "mint": "6Nddo1B6M16hWkxwViGYwKt8kzb9DmHAnHBfG2Pkn6WW",
+  "vault": "AJqqShQAuFbktUiDrfbp3x1fJqmoquakqEFAhibbiZx7",
+  "authority": "8ESvsM6F9qyfQE5nQggdr1TH8dftMcx61oftK17SaUb",
+  "feePayer": "AZjtj8j2ivewjcGeqoLS9t8FoZqQMwGWVpKUpzecxPVm",
+  "scenarioId": "v_623f518c446a",
+  "source": {
+    "id": "v_66e3ea029a43",
+    "planVersion": 1,
+    "alternativeId": "alt1",
+    "conceptId": "c11",
+    "target": 89258000
+  },
+  "opened": {
+    "signature": "4R2UCNsZ1D8Hj28fRvfWtjSkWSe7bV2c7MTmFaQv7SE9va1rx3v3Docv9DokcBd2Y4F6rayGfei9obcuNsPSkmHx",
+    "slot": 529741259
+  },
+  "participants": [
+    {
+      "wallet": "AF7tNUMV2X5Qur2qKirW6H2H73baoECFmuMHjr3qLu8Z",
+      "tokenAccount": "12ME9S29iSVZZKgGw7Bq7RXe5LDrVdCWS77N3aVxXAcm",
+      "funded": 20000000,
+      "fundingSignature": "5ZVikkL55YvFkjExEM3v26WU97yeK3LD9HTUKYWdtPwKyf76xuVnNRhodRKYpMJ1LGqXR4DNhhiNTfMQZ7Kr7NZR"
+    },
+    {
+      "wallet": "4CLs98XNyZd17AYkTieeDEG72GA8uBf1amKdHc56MkxV",
+      "tokenAccount": "3E4xbwb4DnMX4iNc5goRhpUnwrrBTbq9fqsKgpNHGhXZ",
+      "funded": 30000000,
+      "fundingSignature": "4B4KeHBefZ4THqtxtrTNLHk8ymjL18QHz453Enspy3sDxSoAYSoeh2qwHCsWTS7Z6Df7jGLM6T29YaThzro5rLqE"
+    },
+    {
+      "wallet": "EkNNj2PH9V3WHn3viCLzh5nL9VL2KUyoGQ7MMrZ6aLQg",
+      "tokenAccount": "AZwRpEAVfhEBFw9XCnyXVxLVV83EvyHgdzA2pYQRXxGA",
+      "funded": 39258000,
+      "fundingSignature": "5haEAWqTgXsFUDRhcxFThcaLZS5H1vps9MrBP5Gb1SSa6yNQUPcv7fDnbKiRofVvF5QC5yhrZ91AeaP3SbT2GUom"
+    }
+  ],
+  "transfers": [
+    {
+      "kind": "deposit",
+      "participant": 0,
+      "amount": 20000000,
+      "signature": "2aGBYwbeGZR94PyidFudkbL1V3JAFEp88vZ2fobpNQ718GVv1bF3Buh8cEELWoqfLnyGc3WUU7YNMaAn7QTuPVBh",
+      "slot": 529741310,
+      "vaultBefore": 0,
+      "vaultAfter": 20000000,
+      "walletBefore": 20000000,
+      "walletAfter": 0
+    },
+    {
+      "kind": "deposit",
+      "participant": 1,
+      "amount": 30000000,
+      "signature": "2AVbZhFcRR9wneTx1E19SxvddH9PqKREsbGDTWZXVQX1HjWkxjyho5pTAQ3iMTtR1YGcFtXnijttcNNVQYoECGVE",
+      "slot": 529741360,
+      "vaultBefore": 20000000,
+      "vaultAfter": 50000000,
+      "walletBefore": 30000000,
+      "walletAfter": 0
+    },
+    {
+      "kind": "deposit",
+      "participant": 2,
+      "amount": 39258000,
+      "signature": "UQDwkWRfDPg9UK64Pa5a3SaK2nJfMZDJ3YwPqzYM85nZVZDV6CDMR6Kd8G12H3zPkiYUJ6FRxwaRKSHUpajeWRv",
+      "slot": 529741424,
+      "vaultBefore": 50000000,
+      "vaultAfter": 89258000,
+      "walletBefore": 39258000,
+      "walletAfter": 0
+    },
+    {
+      "kind": "refund",
+      "participant": 0,
+      "amount": 20000000,
+      "signature": "5mFLvBHPviyeVekjVj3RMCcsLQdAgqAMgpaG7uht1veNvW5dGkX55uiA8H88degiBPNAed3GSJYK9DdLPZ93tzyx",
+      "slot": 529741448,
+      "vaultBefore": 89258000,
+      "vaultAfter": 69258000,
+      "walletBefore": 0,
+      "walletAfter": 20000000
+    },
+    {
+      "kind": "refund",
+      "participant": 2,
+      "amount": 39258000,
+      "signature": "3U998LVBBfZMToePptGVebg9qjQxp2QY32D1yPYhwKBvE2qLvfwDFkxK8pU3Q22fbPrFUZ2niXnMr9umuLEReWuC",
+      "slot": 529741448,
+      "vaultBefore": 69258000,
+      "vaultAfter": 30000000,
+      "walletBefore": 0,
+      "walletAfter": 39258000
+    },
+    {
+      "kind": "refund",
+      "participant": 1,
+      "amount": 30000000,
+      "signature": "3XymQw1qiW8aNYRbJJ6WUJML9xDuXK4HjQXEXmQqaZxCdUXKxnpdcQSGUakLvs71vzyHRRDXQuoM8dqrnFw5kvbg",
+      "slot": 529741508,
+      "vaultBefore": 30000000,
+      "vaultAfter": 0,
+      "walletBefore": 0,
+      "walletAfter": 30000000
+    }
+  ],
+  "verifiedAt": "2026-12-05T12:23:21.797Z"
+}

@@ -158,6 +158,24 @@ test('브라우저의 지갑 로그인·계정 연결·예치 서명', async (t)
     assert.equal(walletsOf(originalMember.id).length, 2);
     await logout(); await openLogin(); await choose('Phantom'); await logged(); assert.equal(await signedIn(), originalMember.id);
   });
+  await t.test('휴대폰에서 투자 의향을 남기고 수정·철회하면 같은 사업안의 집계가 바뀐다', async () => {
+    await page.setViewport({ width: 390, height: 844 });
+    const section = '.investment-interest', buttons = section + ' button';
+    await byText(buttons, '내 의향 남기기');
+    await page.waitForFunction(() => document.activeElement?.name === 'interest');
+    await page.keyboard.press('ArrowDown');
+    await page.select(section+' select', 'escrow');
+    await byText(buttons, '의향 저장');
+    await page.waitForFunction(() => document.querySelector('.investment-interest [role=status]')?.textContent.includes('저장했습니다'));
+    assert.deepEqual(await page.$$eval(section+' .interest-counts b', els=>els.map(el=>el.innerText)), ['0명','1명','0명']);
+    await page.reload({waitUntil:'domcontentloaded'}); await logged();
+    await byText(buttons, '응답 수정');
+    assert.equal(await page.$eval(section+' input:checked',el=>el.value),'conditional');
+    await page.locator(section+' input[value=declined]').click(); await byText(buttons, '의향 저장');
+    await page.waitForFunction(()=>document.querySelector('.interest-counts li:last-child b')?.innerText==='1명');
+    await byText(buttons, '응답 철회'); await page.waitForSelector(section+' .interest-empty');
+    assert.ok(await page.$eval(section, el=>el.scrollWidth <= el.clientWidth));
+  });
   await t.test('예비비 버튼으로 해당 사업의 금액을 읽고 키보드로 본문에 돌아간다', async () => {
     const trigger = '.budget-breakdown button[aria-haspopup=dialog]';
     const modal = '.reserve-dialog[open]';
@@ -176,6 +194,19 @@ test('브라우저의 지갑 로그인·계정 연결·예치 서명', async (t)
     }
     await page.locator(modal + ' button[aria-label="예비비 설명 닫기"]').click();
     await page.waitForSelector(modal, { hidden: true });
+  });
+  await t.test('같은 페이지에서 금고 링크와 브라우저 뒤로·앞으로 가기가 연결된다', async () => {
+    const dialog = '.escrow-dialog[open]';
+    await page.evaluate(() => { location.hash = 'escrow'; });
+    await page.waitForSelector(dialog, { visible: true });
+    await page.goBack(); await page.waitForSelector(dialog, { hidden: true });
+    await page.goForward(); await page.waitForSelector(dialog, { visible: true });
+    await page.locator('.ed-close').click(); await page.waitForSelector(dialog, { hidden: true });
+    await page.waitForFunction(() => location.hash === '');
+    await byText('.tabs button', '개요');
+    await page.evaluate(() => { location.hash = 'escrow'; });
+    await page.waitForSelector(dialog, { visible: true });
+    assert.equal(await page.$eval('.tabs button.on', el => el.innerText), '참여');
   });
   assert.deepEqual(errors, []);
 });

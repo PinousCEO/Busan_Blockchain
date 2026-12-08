@@ -14,7 +14,8 @@
     "import:registry": "node scripts/import-registry.js",
     "build:districts": "node scripts/build-districts.mjs",
     "mcp": "node server/mcp/stdio.js",
-    "verify": "node scripts/verify-flow.mjs"
+    "verify": "node scripts/verify-flow.mjs",
+    "test": "node scripts/test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

@@ -165,5 +165,8 @@ export async function signDeposit(wallet, built) {
 export function walletError(error) {
   if (error?.code === 4001 || /reject|user cancel|user denied|declined/i.test(error?.message)) return '지갑 요청을 취소했습니다. 다시 선택할 수 있습니다.';
   if (error?.code === -32002) return '지갑에 승인 대기 중인 요청이 있습니다. 지갑 창을 열어 주세요.';
+  // 지갑이 거래를 메인넷에서 미리 실행하면 테스트 원장의 계정·잔액이 없어 실패한다(같은 거래는 Devnet에서 정상 실행된다)
+  if (/simulat|reverted|InvalidAccountForFee|blockhash not found|AccountNotFound|unknown error occurred/i.test(error?.message || ''))
+    return '지갑이 이 거래를 Solana 메인넷에서 미리 실행해 실패했습니다. 지갑 설정에서 테스트 네트워크를 켜고 Solana Devnet을 선택한 뒤 다시 예치하세요.';
   return error?.message || '지갑과 통신할 수 없습니다. 지갑을 열고 다시 시도해 주세요.';
 }

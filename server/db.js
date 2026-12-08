@@ -118,6 +118,12 @@ CREATE TABLE IF NOT EXISTS wallet_auth_requests (
 );
 CREATE INDEX IF NOT EXISTS wallet_auth_expiry ON wallet_auth_requests(expires_at);
 
+CREATE TABLE IF NOT EXISTS investment_interest (
+  venture_id TEXT NOT NULL, plan_terms TEXT NOT NULL, member_id TEXT NOT NULL,
+  choice TEXT NOT NULL, reason TEXT, updated_at TEXT NOT NULL,
+  PRIMARY KEY (venture_id, plan_terms, member_id)
+);
+
 -- 예치
 CREATE TABLE IF NOT EXISTS deposits (
   id TEXT PRIMARY KEY, venture_id TEXT, member_id TEXT, wallet TEXT, amount INTEGER,

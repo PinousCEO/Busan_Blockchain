@@ -18,7 +18,7 @@ const running = new Map();
 export default function (app) {
   app.get('/api/status', (req, res) => {
     res.json({
-      ai: aiStatus(),
+      ai: (({ cli, ...publicStatus }) => publicStatus)(aiStatus()), // CLI 경로에는 이 PC의 사용자 폴더 이름이 들어 있다
       datasets: q.all('SELECT * FROM datasets'),
       counts: { stores: q.get('SELECT count(*) c FROM stores').c, listings: q.get('SELECT count(*) c FROM listings').c, ventures: q.get('SELECT count(*) c FROM ventures').c },
       providers: L.providers(),
@@ -43,6 +43,22 @@ export default function (app) {
   app.get('/api/zone/summary', wrap(async (req, res) => res.json(await C.tradeArea(Number(req.query.lat), Number(req.query.lng), Math.min(800, Number(req.query.r) || 300)))));
 
   app.get('/api/listings', (req, res) => res.json(L.searchListings({ sigungu: req.query.sigungu || undefined, limit: 400 }).filter((l) => l.provider !== 'test').map((l) => ({ ...l, building: l.building ? { ...l.building, ring: l.building.ring } : null }))));
+  // 후보 공간마다 주변 상권과 업종 적합도(상가정보·인구·OSM으로 계산, AI 호출 없음)
+  app.get('/api/listings/:id/screening', wrap(async (req, res) => {
+    const l = L.getListing(req.params.id);
+    if (!l || l.provider === 'test') return res.status(404).json({ error: '매물 없음' });
+    // 주변 시설(OSM) 조회는 공개 서버가 느리면 몇 분 걸린다. 10초 안에 안 오면 점포 자료로 먼저 답하고 조회는 뒤에서 계속한다.
+    const full = Promise.all([PL.screenBusinessTypes(l), C.tradeArea(l.lat, l.lng, 300)]);
+    full.catch(() => {});
+    const done = await Promise.race([full, new Promise((r) => setTimeout(() => r(null), 10000))]);
+    const [s, area] = done || [null, await C.tradeArea(l.lat, l.lng, 300, { withOsm: false })];
+    res.json({ method: s?.method, pending: !s, guidance: s?.types[0]?.fitIndex < 38 ? '준비된 사업 유형 가운데 이 자리 여건에 잘 맞는 것이 없습니다.' : null,
+      population: s?.population?.available === false ? null : s?.population || null,
+      types: (s?.types || []).slice(0, 3).map((t) => ({ typeId: t.typeId, name: t.name, fitIndex: t.fitIndex, fitLabel: t.fitLabel, floorNote: t.floorNote,
+        competitors300: t.competitors.within300, nearest: t.competitors.nearest[0] || null, customers: t.typicalCustomers.slice(0, 2) })),
+      area: { radiusM: 300, totals: area.totals, groups: area.groups, foodBySub: area.foodBySub.slice(0, 5), nonFoodBySub: area.nonFoodBySub.slice(0, 5),
+        facilities: area.facilities || null, source: area.source } });
+  }));
   app.get('/api/listings/:id', (req, res) => { const l = L.getListing(req.params.id); if (!l) return res.status(404).json({ error: '매물 없음' }); res.json({ ...l, roadview: L.roadviewLinks(l.lat, l.lng) }); });
 
   app.get('/api/ventures', (req, res) => res.json(V.listVentures({ includeTest: req.query.all === '1' })));

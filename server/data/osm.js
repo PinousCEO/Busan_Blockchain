@@ -12,9 +12,11 @@ export const OSM_SOURCE = { title: 'OpenStreetMap (Overpass API)', url: 'https:/
 
 const inflight = new Map();
 const failedAt = new Map();
+// 질의 원문으로 캐시 파일을 정한다(공개 자료 묶음도 같은 파일 이름을 쓴다)
+export const overpassCacheFile = (query) => path.join(dir, crypto.createHash('sha1').update(query).digest('hex').slice(0, 16) + '.json');
 // 같은 질의의 동시 요청은 하나로 합치고, 실패한 질의는 5분간 다시 보내지 않는다(공개 서버 보호)
 export function overpass(query, opts = {}) {
-  const key = crypto.createHash('sha1').update(query).digest('hex').slice(0, 16);
+  const key = path.basename(overpassCacheFile(query), '.json');
   if (inflight.has(key)) return inflight.get(key);
   const f = failedAt.get(key);
   if (f && Date.now() - f.at < 5 * 60e3 && !opts.force) return Promise.reject(new Error(f.message + ' (최근 실패, 잠시 후 재시도)'));
@@ -53,7 +55,12 @@ const pt = (e) => ({ lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon })
 
 // 구역 단위 상세 자료: 영업시간·메뉴(cuisine)·주변 시설·건물 윤곽·미사용 점포 태그
 export async function zoneOsm(lat, lng, r) {
-  const q = `[out:json][timeout:90];
+  const res = await overpass(zoneQuery(lat, lng, r));
+  return parseZone(res);
+}
+
+export function zoneQuery(lat, lng, r) {
+  return `[out:json][timeout:90];
 (
   nwr["opening_hours"]["name"](around:${r},${lat},${lng});
   nwr["cuisine"]["name"](around:${r},${lat},${lng});
@@ -74,7 +81,9 @@ out tags center;
   nwr["natural"="beach"](around:${r + 600},${lat},${lng});
 );
 out tags center;`;
-  const res = await overpass(q);
+}
+
+function parseZone(res) {
   const pois = [], facilities = [], unused = [];
   const seen = new Set();
   for (const e of res.elements) {

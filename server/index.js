@@ -38,7 +38,8 @@ for (const f of ['tiles', 'api', 'ir', 'ops', 'chain']) {
 }
 
 app.use('/media/audio', express.static(config.audioDir, { maxAge: '7d' }));
-app.use('/media/uploads', express.static(config.uploadDir));
+// 회원이 올린 사진: 이미지로만 해석되게 한다(형식 추측 금지, 스크립트 실행 차단)
+app.use('/media/uploads', express.static(config.uploadDir, { setHeaders: (res) => res.set({ 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'" }) }));
 app.use('/media/gen', express.static(path.join(config.dataDir, 'gen')));
 // 사업 사진(후보지 장면)이 아직 없는 사업: 화면은 기본 배경을 쓰므로 오류 대신 빈 응답
 app.get(/^\/media\/gen\/[^/]+\/(cue-site|space-concept-[^/]+)\.png$/, (req, res) => res.status(204).end());

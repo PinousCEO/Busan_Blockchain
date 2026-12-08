@@ -7,6 +7,13 @@ import { matchesEscrowDemo } from '../server/lib/escrow-demo.js';
 const record = JSON.parse(readFileSync(new URL('../server/examples/escrow-localnet.json', import.meta.url), 'utf8'));
 const venture = { id: record.source.id, planVersion: record.source.planVersion, active: { ...record.source } };
 
+test('배포본에 포함된 공개 Devnet 원장은 대연동 계획의 세 예치와 세 환급을 연결한다', () => {
+  const publicRecord = JSON.parse(readFileSync(new URL('../server/examples/escrow-devnet.json', import.meta.url), 'utf8'));
+  assert.equal(publicRecord.cluster, 'devnet'); assert.ok(matchesEscrowDemo(publicRecord, venture));
+  assert.deepEqual(publicRecord.transfers.map(t => t.kind), ['deposit','deposit','deposit','refund','refund','refund']);
+  assert.equal(publicRecord.transfers[2].vaultAfter, 89258000); assert.equal(publicRecord.transfers.at(-1).vaultAfter, 0);
+});
+
 test('세 참여자의 표시 금액이 개설과 각 SPL 이체의 잔액과 일치한다', () => {
   assert.ok(matchesEscrowDemo(record, venture));
   const amounts = record.participants.map(p => p.funded);

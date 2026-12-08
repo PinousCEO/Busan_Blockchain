@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useStore, set } from '../store.js';
 import { Icon } from '../ui.jsx';
 import Slide, { CalcCard } from './Slides.jsx';
+import { dockedStage } from './player.js';
 const SpaceStage = lazy(()=>import('../space/SpaceStage.jsx'));
 
 function Photos() {
@@ -36,9 +37,11 @@ function fitRecordedCard(stage) {
 
 export default function Stage() {
   const stage = useStore((s) => s.stage);
+  const playerOpen = useStore((s) => s.player.open);
   if (!stage) return null;
+  const docked = dockedStage(stage, playerOpen);
   return (
-    <div ref={window.__render ? fitRecordedCard : undefined} className={'stage st-' + stage.type} key={stage.type === 'space' ? 'space' : stage.type + (stage.slide?.title || stage.id || '')}>
+    <div ref={window.__render || docked ? fitRecordedCard : undefined} className={'stage st-' + stage.type + (docked ? ' docked' : '')} key={(docked ? 'd' : '') + (stage.type === 'space' ? 'space' : stage.type + (stage.slide?.title || stage.id || ''))}>
       <button className="stage-close icon-btn" onClick={() => set({ stage: null })} title="닫기"><Icon n="close" /></button>
       {stage.type === 'slide' && <Slide slide={stage.slide} />}
       {stage.type === 'space' && <Suspense fallback={<div className="stage-empty" role="status">공간 자료 여는 중…</div>}><SpaceStage stage={stage} /></Suspense>}

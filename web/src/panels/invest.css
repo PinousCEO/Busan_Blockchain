@@ -1,0 +1,24 @@
+/* 참여 탭: 첫 로딩 카드, Solana 연결 표시, 외부 지갑 네트워크 안내 */
+.invest-loading { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 8px; }
+.invest-loading .il-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; border: 1px solid var(--hair2); border-radius: 16px; background: #fff; }
+.invest-loading i { display: block; border-radius: 8px; background: linear-gradient(90deg, #F1F1F1 0%, #FAFAFA 45%, #F1F1F1 90%); background-size: 220% 100%; animation: ilShimmer 1.3s ease-in-out infinite; }
+.invest-loading .il-line { height: 12px; }
+.invest-loading .il-line.tall { height: 26px; }
+.invest-loading .w30 { width: 30%; } .invest-loading .w40 { width: 40%; } .invest-loading .w70 { width: 70%; } .invest-loading .w90 { width: 90%; }
+.invest-loading .il-bar { height: 10px; border-radius: 999px; }
+.invest-loading .il-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.invest-loading .il-row i { height: 40px; border-radius: 10px; }
+.invest-loading .il-btn { height: 44px; border-radius: 10px; }
+.invest-loading .il-cap { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--ink2); }
+.invest-loading .il-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: ilPulse 1s ease-in-out infinite; }
+@keyframes ilShimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes ilPulse { 50% { opacity: 0.25; transform: scale(0.7); } }
+.invest-error { padding: 16px 4px; }
+
+.net-pill { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--bg2); color: var(--ink); }
+.net-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); }
+.net-pill.ok i { background: var(--ok); }
+.net-pill.warn i { background: var(--warn); }
+
+.deposit .wallet-net { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; padding: 10px 12px; border-radius: 10px; background: #FFF6E8; color: var(--ink); line-height: 1.5; }
+.deposit .wallet-net svg { flex: none; margin-top: 3px; color: var(--warn); }

@@ -11,6 +11,7 @@ import { challenge, verifyWallet, enroll, walletOrigin } from '../wallet-auth.js
 import * as F from '../lib/funding.js';
 import { volumeSources, recordComparable } from '../lib/investment-review.js';
 import { escrowDemo } from '../lib/escrow-demo.js';
+import { readInterest, changeInterest } from '../lib/investment-interest.js';
 import * as G from '../lib/gov.js';
 import * as W from '../lib/work.js';
 import * as B from '../lib/bids.js';
@@ -27,8 +28,11 @@ import { callTool } from '../mcp/registry.js';
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).then((r) => { if (r !== undefined && !res.headersSent) res.json(r); }).catch(next);
 const bidUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024, files: 6, fields: 15, fieldSize: 32000 } })
   .fields([{ name:'deck', maxCount:1 }, { name:'design', maxCount:1 }, { name:'portfolio', maxCount:4 }]);
-const upload = multer({ storage: multer.diskStorage({ destination: config.uploadDir, filename: (req, f, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${path.extname(f.originalname).toLowerCase().replace(/[^.a-z0-9]/g, '') || '.jpg'}`) }),
-  limits: { fileSize: 12 * 1024 * 1024, files: 8 }, fileFilter: (req, f, cb) => cb(null, /^image\/(jpeg|png|webp)$/.test(f.mimetype)) });
+// 사진 확장자는 원래 파일 이름이 아니라 허용한 이미지 형식으로 정한다(.html·.svg 를 사진으로 위장해 올리지 못하게)
+const PHOTO_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+const upload = multer({ storage: multer.diskStorage({ destination: config.uploadDir, filename: (req, f, cb) => cb(null, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}${PHOTO_EXT[f.mimetype]}`) }),
+  limits: { fileSize: 12 * 1024 * 1024, files: 8 }, fileFilter: (req, f, cb) => cb(null, !!PHOTO_EXT[f.mimetype]) });
+const FAUCET_LIMIT = 300_000_000; // 회원당 테스트 KRWT 발행 한도(가짜 계정으로 의결권을 모으거나 수수료 지갑을 비우지 못하게)
 const E = (status, message) => Object.assign(new Error(message), { status });
 const need = (v, msg = '사업 없음') => { if (!v) throw E(404, msg); return v; };
 
@@ -64,10 +68,28 @@ export default function (app) {
     return { wallets: A.linkWallet(m, address, kind || 'test') }; }));
   app.post('/api/wallets/faucet', wrap(async (req) => { const m = A.requireMember(req); const { address, amount } = req.body || {};
     if (!q.get('SELECT 1 FROM wallets WHERE address=? AND member_id=?', address, m.id)) throw E(403, '내 지갑이 아닙니다');
-    return chain.faucet(address, Math.min(200_000_000, Math.max(10_000, Math.floor(Number(amount) || 5_000_000)))); }));
+    const want = Math.min(200_000_000, Math.max(10_000, Math.floor(Number(amount) || 5_000_000)));
+    const issued = q.get(`SELECT COALESCE(sum(t.amount),0) s FROM chain_txs t JOIN wallets w ON w.address=t.ref_id
+      WHERE t.kind='faucet' AND t.status='confirmed' AND w.member_id=?`, m.id).s;
+    if (issued + want > FAUCET_LIMIT) throw E(429, `테스트 자산은 회원당 ${(FAUCET_LIMIT / 1e4).toLocaleString('ko-KR')}만 KRWT까지 받을 수 있습니다.`);
+    return chain.faucet(address, want); }));
   app.get('/api/wallets/:address/balance', wrap(async (req) => ({ balance: await chain.walletBalance(req.params.address), token: chain.TOKEN })));
-  app.get('/api/chain', wrap(() => chain.chainStatus()));
+  // Solana 연결 상태는 RPC를 여러 번 부르므로(약 2초) 10초 동안 같은 결과를 쓴다
+  let chainCache = null;
+  app.get('/api/chain', wrap(async () => {
+    if (chainCache && Date.now() - chainCache.at < 10000) return chainCache.value;
+    const value = await chain.chainStatus();
+    chainCache = { at: Date.now(), value };
+    return value;
+  }));
   app.get('/api/ventures/:id/escrow-demo', wrap((req) => ({ record: escrowDemo(need(ventureView(req.params.id))) })));
+  const interest = '/api/ventures/:id/investment-interest';
+  app.get(interest, wrap((req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    return readInterest(req.params.id, req.query.terms, A.memberOf(req)?.id);
+  }));
+  app.put(interest, wrap((req) => changeInterest(req.params.id, req.query.terms, A.requireMember(req).id, req.body || {})));
+  app.delete(interest, wrap((req) => changeInterest(req.params.id, req.query.terms, A.requireMember(req).id, null)));
 
   // ── 개업 전 시범 판매 ──
   app.get('/api/ventures/:id/pilot', wrap((req) => {
@@ -93,9 +115,13 @@ export default function (app) {
     const m = A.requireRole(req, v.id, ['field']);
     return recordPilotDay(v, req.params.day, req.body || {}, m.nickname);
   }));
-  app.get('/api/ventures/:id/demand-evidence', wrap(req => {
+  app.get('/api/ventures/:id/demand-evidence', wrap((req, res) => {
     const v = need(getVentureRaw(req.params.id)), acc = A.access(v.id,A.memberOf(req));
-    return {sources:volumeSources(v,req.query.alternative || v.plan.recommendedId),canEdit:acc.admin || acc.roles.includes('field')};
+    if (req.query.planVersion !== undefined && req.query.planVersion !== String(v.planVersion)) throw E(409, '사업계획이 변경되었습니다. 현재 계획을 다시 열어 주세요.');
+    const alternative = req.query.alternative || v.plan?.recommendedId;
+    if (!v.plan?.alternatives?.some(a => a.id === alternative)) throw E(404, '사업 대안 없음');
+    res.set('Cache-Control', 'private, no-store');
+    return {sources:volumeSources(v,alternative),canEdit:acc.admin || acc.roles.includes('field')};
   }));
   app.post('/api/ventures/:id/demand-evidence', wrap(req => {
     const v = need(getVentureRaw(req.params.id));
@@ -126,7 +152,7 @@ export default function (app) {
   app.post('/api/spends/:id/execute', wrap(async (req) => { const s = need(F.getSpend(req.params.id), '지출 없음'); A.requireRole(req, s.ventureId, ['manager']); const r = await F.executeSpend(req.params.id); O.receiveOrder(s.ventureId, s.id); return r; }));
   app.post('/api/ventures/:id/auto-execute', wrap(async (req) => { A.requireInsider(req, req.params.id); return { executed: await W.autoExecute(req.params.id) }; }));
   app.post('/api/consents/:changeId', wrap((req) => F.decideConsent(A.requireMember(req), req.params.changeId, req.body?.decision)));
-  app.get('/api/server-wallet/:name', wrap((req) => { A.requireMember(req); return { address: chain.serverWallet(req.params.name.replace(/[^a-z0-9-]/gi, '')) }; }));
+  app.get('/api/server-wallet/:name', wrap((req) => { A.requireAdmin(req); return { address: chain.serverWallet(req.params.name.replace(/[^a-z0-9-]/gi, '')) }; }));
 
   // ── 경영 커뮤니티(참여자 전용) ──
   app.get('/api/ventures/:id/community', wrap((req) => { const { m } = A.requireInsider(req, req.params.id); G.closeExpired();
@@ -194,11 +220,14 @@ export default function (app) {
   app.post('/api/work/:id/inspection', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); const member=A.requireRole(req,w.ventureId,['field','manager']); const role=A.rolesOf(w.ventureId,member.id).find(r=>['field','manager'].includes(r.role))?.role || member.role; return W.recordInspection(member,w.id,req.body || {},role); }));
   app.post('/api/work/:id/done', wrap((req) => { const w = need(W.getWork(req.params.id), '업무 없음'); const m = A.requireRole(req, w.ventureId, [w.assigneeRole]); if (w.kind==='construction') throw E(409,'시공 공정은 검수 결과로 완료합니다.'); return W.updateWork(w.id, { status: 'done', assignee: m.nickname, result: { ...(w.result || {}), note: req.body?.note || '', doneAt: now() } }); }));
   // 매물 자료 등록(현장 담당·운영자): 사진·도면·임대 조건 → 트윈 공간 자료
-  app.post('/api/listings/:id/field', wrap((req) => { const l = need(getListing(req.params.id), '매물 없음'); const m = A.requireMember(req);
-    const v = q.all('SELECT id, plan FROM ventures').find((x) => JSON.parse(x.plan || '{}').listingId === l.id);
+  const requireListingField = (req, listingId) => { const m = A.requireMember(req);
+    const v = q.all('SELECT id, plan FROM ventures').find((x) => JSON.parse(x.plan || '{}').listingId === listingId);
     if (m.role !== 'admin' && !(v && A.rolesOf(v.id, m.id).some((r) => r.role === 'field'))) throw E(403, '현장 담당 권한이 필요합니다');
+    return m; };
+  app.post('/api/listings/:id/field', wrap((req) => { const l = need(getListing(req.params.id), '매물 없음'); const m = requireListingField(req, l.id);
     return applyFieldData(l.id, req.body || {}, m.nickname); }));
-  app.post('/api/listings/:id/space/:tool', wrap(async (req) => { A.requireMember(req); const tool = { floorplan: 'floorplan_from_image', photos: 'space_from_photos' }[req.params.tool]; if (!tool) throw E(400, '알 수 없는 도구'); return callTool('digital-twin', tool, { listing_id: req.params.id }, {}); }));
+  // 도면·사진 → AI 비전으로 공간 자료를 다시 만든다(유료 호출이고 매물 도면을 바꾸므로 현장 담당·운영자만)
+  app.post('/api/listings/:id/space/:tool', wrap(async (req) => { requireListingField(req, need(getListing(req.params.id), '매물 없음').id); const tool = { floorplan: 'floorplan_from_image', photos: 'space_from_photos' }[req.params.tool]; if (!tool) throw E(400, '알 수 없는 도구'); return callTool('digital-twin', tool, { listing_id: req.params.id }, {}); }));
 
   // 채용
   app.post('/api/ventures/:id/hiring/plan', wrap(async (req) => { A.requireInsider(req, req.params.id); return { hiring: await W.planHiring(req.params.id) }; }));

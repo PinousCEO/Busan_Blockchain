@@ -33,10 +33,19 @@ const receipt=t=>isPublic?'<a rel="noreferrer" target="_blank" href="https://exp
 const trs=(record?.transfers || []).map(t=>'<tr><td>참여자 '+(t.participant+1)+'</td><td>'+(t.kind==='deposit'?'예치':'환급')+'</td><td>'+t.amount.toLocaleString('ko-KR')+'</td><td>'+t.vaultAfter.toLocaleString('ko-KR')+'</td><td>'+receipt(t)+'</td></tr>').join('');
 const ir=irResult.ir;
 if (!ir || irResult.withheld) throw Error('이 사업에 공개된 IR을 확인하세요.');
-const deck=(ir.scenes||[]).map(s=>'<details><summary>'+esc(s.title)+'</summary>'+s.beats.map(b=>'<p>'+esc(b.text || b.speech || b.narration)+'</p>').join('')+'</details>').join('');
+const marketSources = (ir.slides?.counter?.counter?.sources || []).flatMap(source => {
+  const url = URL.parse(source?.url);
+  if (!source?.title || !url || !['https:', 'http:'].includes(url.protocol) || url.username || url.password) return [];
+  return ['<a rel="noreferrer" href="'+esc(url.href)+'">'+esc(source.title)+'</a>'];
+});
+const deck = (ir.scenes || []).map(scene => {
+  const speech = scene.beats.map(b => '<p>'+esc(b.text || b.speech || b.narration)+'</p>').join('');
+  const sources = scene.chapter === 'counter' && marketSources.length ? '<p>'+marketSources.join(' · ')+'</p>' : '';
+  return '<details><summary>'+esc(scene.title)+'</summary>'+speech+sources+'</details>';
+}).join('');
 const dest=path.resolve('data','gen','judge',id);
 const offers = [];
-for (const offer of board.offers) {
+for (const offer of board.offers.filter((o) => !o.example)) { // 시연용 예시 견적은 '업체가 제출한 입찰'에 넣지 않는다
   const links = [];
   for (const file of offer.files) {
     if (!/^rp_[a-zA-Z0-9_-]+$/.test(offer.id) || !/^bf_[a-zA-Z0-9_-]+$/.test(file.id) ||

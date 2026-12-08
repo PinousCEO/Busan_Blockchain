@@ -42,10 +42,13 @@ async function cached(res, file, type, fetcher) {
   } catch { res.status(504).end(); }
 }
 
+// 실제로 존재하는 타일 좌표만 받는다(임의 좌표로 빈 캐시 파일이 쌓이지 않게)
+const validTile = ({ z, x, y }) => /^\d{1,2}$/.test(z) && /^\d{1,7}$/.test(x) && /^\d{1,7}$/.test(y) && +z <= 22 && +x < 2 ** +z && +y < 2 ** +z;
+
 export default function (app) {
   app.get('/tiles/v/:z/:x/:y.pbf', async (req, res) => {
     const { z, x, y } = req.params;
-    if (!/^\d+$/.test(z + x + y)) return res.status(400).end();
+    if (!validTile(req.params)) return res.status(400).end();
     await cached(res, path.join(dir, 'v', z, x, y + '.pbf'), 'application/x-protobuf', async () => {
       const t = await getTemplate();
       if (!t) throw new Error('no template');
@@ -54,13 +57,14 @@ export default function (app) {
   });
   app.get('/tiles/dem/:z/:x/:y.png', async (req, res) => {
     const { z, x, y } = req.params;
-    if (!/^\d+$/.test(z + x + y)) return res.status(400).end();
+    if (!validTile(req.params)) return res.status(400).end();
     await cached(res, path.join(dir, 'dem', z, x, y + '.png'), 'image/png',
       () => fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`, { signal: AbortSignal.timeout(20000) }));
   });
   app.get('/tiles/fonts/:stack/:range.pbf', async (req, res) => {
     const stack = req.params.stack.split(',')[0].replace(/[^A-Za-z0-9 ]/g, '');
     const range = req.params.range.replace(/[^0-9-]/g, '');
+    if (!/^Noto Sans (Regular|Bold|Italic)$/.test(stack) || !/^\d{1,5}-\d{1,5}$/.test(range)) return res.status(400).end();
     await cached(res, path.join(dir, 'fonts', stack, range + '.pbf'), 'application/x-protobuf',
       () => fetch(`https://tiles.openfreemap.org/fonts/${encodeURIComponent(stack)}/${range}.pbf`, { signal: AbortSignal.timeout(20000) }));
   });

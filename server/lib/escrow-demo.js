@@ -47,6 +47,7 @@ export function escrowDemo(venture) {
   const dir = path.join(config.dataDir, 'gen', venture.id);
   const sources = [
     [path.join(dir, 'escrow-devnet.json'), 'devnet'],
+    [path.join(ROOT, 'server', 'examples', 'escrow-devnet.json'), 'devnet'],
     [path.join(dir, 'escrow-localnet.json'), 'localnet'],
     [path.join(ROOT, 'server', 'examples', 'escrow-localnet.json'), 'localnet'],
   ];

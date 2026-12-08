@@ -7,7 +7,7 @@ import { briefFor } from '../mcp/ir-servers.js';
 import { aiStatus } from '../ai/provider.js';
 import { ttsStatus } from '../lib/tts.js';
 import { getVentureRaw } from '../lib/ventures.js';
-import { kvGet } from '../db.js';
+import { kvGet, q } from '../db.js';
 import { commonScript, commonList } from '../lib/common.js';
 import { callTool } from '../mcp/registry.js';
 import { startTask, finishTask, failTask } from '../tasks.js';
@@ -16,6 +16,7 @@ import { publishComparison } from '../lib/photo-comparison.js';
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const running = new Set();
+const QA_IN_FLIGHT = 3, QA_PER_WINDOW = 6, QA_WINDOW_MS = 10 * 60e3;
 
 export default function (app) {
   sweepPendingQa();
@@ -103,6 +104,15 @@ export default function (app) {
   });
 
   // 공개 Q&A — 열람·질문 모두 지갑 연결이 필요 없다. 질문은 공개 기록으로 남는다.
+  // 질문마다 AI 호출이 생기므로 동시에 답하는 수와 한 접속에서 보내는 횟수를 제한한다.
+  const asked = new Map();
+  const allowQuestion = (ip) => {
+    const t = Date.now(), recent = (asked.get(ip) || []).filter((x) => t - x < QA_WINDOW_MS);
+    if (asked.size > 5000) asked.clear();
+    if (recent.length >= QA_PER_WINDOW) return false;
+    asked.set(ip, [...recent, t]);
+    return true;
+  };
   app.get('/api/ventures/:id/qa', (req, res) => res.json(listQa(req.params.id)));
   app.get('/api/qa/:id', (req, res) => { const x = getQa(req.params.id); if (!x) return res.status(404).json({ error: '질문 없음' }); res.json(x); });
   app.post('/api/ventures/:id/qa', (req, res, next) => {
@@ -110,6 +120,8 @@ export default function (app) {
       const st = aiStatus();
       if (!st.ready) return res.status(503).json({ error: st.reason, action: st.action });
       if (!req.body?.acknowledgePublic) return res.status(400).json({ error: '질문과 답변이 공개 기록으로 남는다는 점에 동의해야 합니다' });
+      if (q.get("SELECT count(*) c FROM qa WHERE status='pending'").c >= QA_IN_FLIGHT) return res.status(429).json({ error: 'AI가 다른 질문에 답하고 있습니다. 잠시 후 다시 질문해 주세요.' });
+      if (!allowQuestion(req.ip)) return res.status(429).json({ error: '질문을 너무 자주 보냈습니다. 10분 뒤 다시 질문해 주세요.' });
       res.status(202).json(submitQuestion(req.params.id, { question: req.body.question, sceneIndex: req.body.sceneIndex ?? null, asker: req.body.asker || '방문자' }));
     } catch (e) { next(e); }
   });

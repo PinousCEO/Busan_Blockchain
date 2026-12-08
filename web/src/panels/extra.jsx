@@ -6,12 +6,15 @@ import { Icon, Tag, Sheet, fmtTime, fmtDate , Skeleton } from '../ui.jsx';
 import { manwon } from '@shared/model.js';
 import { PROCESS_STEPS } from '@shared/policy.js';
 import { parseDemoDeposit } from '@shared/escrow-demo.js';
+import { interestPlanKey } from '@shared/investment-interest.js';
 import * as wallet from '../wallet.js';
 import { AuthBox, WalletBox, refreshMe } from './account.jsx';
-import EscrowDemo from './EscrowDemo.jsx';
+import EscrowDemo, { escrowLinkIsOpen } from './EscrowDemo.jsx';
+import InvestmentInterest from './InvestmentInterest.jsx';
 import SolanaReceipt from './SolanaReceipt.jsx';
 import InteriorBids from './InteriorBids.jsx';
 import BudgetBreakdown, { ReserveHelp } from '../BudgetBreakdown.jsx';
+import './invest.css';
 
 const pct = (x) => `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`;
 function useData(path, evKeys = []) {
@@ -28,6 +31,8 @@ function useData(path, evKeys = []) {
   useEffect(() => { load(); return ()=>{request.current++;}; }, [load,tick]);
   return snapshot?.scope===scope?[snapshot.data,load,snapshot.error]:[null,load,null];
 }
+// 탭 자료를 받지 못했을 때: 끝없이 로딩을 보여 주지 않고 이유와 다시 시도 버튼을 보여 준다
+const LoadFailed = ({ what, error, retry }) => <div className="pad load-failed" role="alert"><p className="empty">{what}을(를) 불러오지 못했습니다. {error?.message}</p><button className="btn sm" onClick={retry}><Icon n="refresh" s={13} />다시 시도</button></div>;
 const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message + (e.action ? ` — ${e.action}` : ''), 'error'); return null; } };
 const KIND = { refund: '환급', surplus_return: '초과 자본 반환', distribution: '영업 수익 분배', withdrawal: '철회 반환', liquidation: '종료 정산' };
 const ST = { requested: ['요청됨', 'warn'], confirmed: ['체인 확인', 'ok'], failed: ['실패', 'bad'], refunded: ['환급 완료', ''], withdrawn: ['철회 완료', ''], withdraw_pending: ['철회 처리 중', 'warn'], pending: ['지급 대기', 'warn'], paid: ['지급 완료', 'ok'], conditions_pending: ['조건 확인 중', 'warn'], approved: ['승인', 'ok'], rejected: ['취소', 'bad'] };
@@ -44,11 +49,22 @@ const Thumbs = ({ photos = [] }) => photos.length ? <div className="thumbs">{pho
 // ── 참여 ────────────────────────────────────────────────────────────────────
 function Invest({ v }) {
   const planKey = [v.id, v.planVersion, v.active?.alternativeId, v.active?.conceptId, v.active?.target].join('/');
-  const [showFunding,setShowFunding]=useState(()=>location.hash!=='#escrow');
-  const replay=<EscrowDemo key={planKey} v={v} onClose={()=>setShowFunding(true)}/>;
-  return showFunding ? <LiveFunding v={v} replay={replay}/> : replay;
+  const member = useStore(s => s.me?.id);
+  const [showFunding,setShowFunding]=useState(()=>!escrowLinkIsOpen(v.id));
+  const showLiveFunding = useCallback(() => setShowFunding(true), []);
+  const replay=<EscrowDemo key={planKey} v={v} onClose={showLiveFunding}/>;
+  if (!showFunding) return replay;
+  const terms = interestPlanKey(v);
+  const interest = terms && !['researching','shelved'].includes(v.status) &&
+    <InterestSection key={JSON.stringify([v.id, terms, member, v.status, v.funding?.deadline])} ventureId={v.id} terms={terms} member={member}/>;
+  return <LiveFunding v={v} replay={replay} interest={interest}/>;
 }
-function LiveFunding({ v, replay }) {
+function InterestSection({ ventureId, terms, member }) {
+  const path = `/api/ventures/${ventureId}/investment-interest?terms=${encodeURIComponent(terms)}`;
+  const [data, reload, error] = useData(path, ['interest', 'funding']);
+  return <InvestmentInterest path={path} member={member} data={data} reload={reload} error={error}/>;
+}
+function LiveFunding({ v, replay, interest }) {
   const me = useStore((s) => s.me);
   const [f, reload, fundingError] = useData(`/api/ventures/${v.id}/funding`, ['funding', 'gov']);
   const [sp] = useData(`/api/ventures/${v.id}/spends`, ['funding', 'gov', 'work']);
@@ -57,7 +73,9 @@ function LiveFunding({ v, replay }) {
   const [checking, setChecking] = useState(false);
   const [opening, setOpening] = useState(false);
   const [amount, setAmount] = useState(''); const [step, setStep] = useState(''); const [terms, setTerms] = useState({ min: 100000, days: 30 });
-  if (!f) return <>{fundingError?<p role="alert">모집 정보를 불러오지 못했습니다. <button className="link" onClick={reload}>다시 열기</button></p>:<Skeleton />}{replay}</>;
+  if (fundingError && !f) return <><p role="alert" className="invest-error">모집 정보를 불러오지 못했습니다. <button className="link" onClick={reload}>다시 열기</button></p>{replay}{interest}</>;
+  // 모집 현황과 Solana 연결을 함께 받아 온 뒤에 한 번에 보여 준다(중간 상태 문구를 띄우지 않는다)
+  if (!f || (!network && !networkError)) return <InvestLoading />;
   const open = !!f.round; const min = f.round?.terms?.minContribution || f.terms?.minContribution;
   const extraUnits = Number(String(amount).replaceAll(',', '')) / (f.round?.terms?.unitPrice || 1);
   const totalUnits = (f.positions || []).reduce((total, p) => total + (p.units ?? p.amount), 0);
@@ -71,16 +89,14 @@ function LiveFunding({ v, replay }) {
     try { const signed = await wallet.signDeposit(me.wallet, built); setStep('체인 확인'); await post(`/api/deposits/${built.depositId}/submit`, signed); toast('예치가 체인에서 확인되었습니다'); setAmount(''); } catch (e) { toast(wallet.walletError(e), 'error'); }
     setStep(''); reload(); refreshMe();
   };
-  return (
-    <>
-      <Sheet label="Solana 네트워크" title={network?.cluster === 'devnet' ? 'Solana Devnet' : network?.cluster === 'localnet' ? '로컬 테스트 원장' : '네트워크 상태'}
+  const networkSheet = (
+      <Sheet label="Solana 연결 정보" title={network?.cluster === 'devnet' ? 'Solana Devnet' : network?.cluster === 'localnet' ? '로컬 테스트 원장' : 'Solana'}
         right={<button className="btn sm" disabled={checking} onClick={async () => { setChecking(true); try { await Promise.all([refreshNetwork(), refreshReceipts(), reload()]); } finally { setChecking(false); } }}><Icon n="refresh" s={13} />{checking ? '확인 중' : '새로고침'}</button>}>
+        <p className={'net-pill ' + (network?.ready ? 'ok' : 'warn')} role="status"><i />{networkError ? 'Solana 연결 정보를 불러오지 못했습니다' : network?.ready ? `연결됨${network.slot ? ' · 슬롯 ' + network.slot.toLocaleString('ko-KR') : ''}` : network?.reason || '연결 준비 중'}</p>
         <p className="note">참여자가 지갑으로 서명하면 테스트 KRWT가 이 사업의 Solana 금고에 모입니다. 신규 시공 입찰에서는 참여자 투표로 선정된 견적의 해시를 금고 지갑이 서명합니다. 현장 담당자가 공정을 승인하면 서버가 지급 조건을 확인하고, 금고에서 업체 지갑으로 이체합니다. 모집 미달 환급도 Solana 이체로 기록됩니다.</p>
         {tx?.contract && <div className="solana-contract"><b>{tx.contract.company} · 낙찰 계약</b><p>{tx.contract.amount.toLocaleString('ko-KR')} KRWT · {tx.contract.receipt?.status==='confirmed'?'금고 지갑 서명 기록됨':tx.contract.receipt?.status==='ledger_reset'?'이전 원장에 등록됨':'원장 등록 대기'}</p>
           <a className="bid-file" href={'/api/ventures/'+v.id+'/chain/contract.json'} download>계약 원문과 첨부 해시 내려받기</a>
           {tx.contract.receipt?.status==='confirmed' && <SolanaReceipt ventureId={v.id} transfer={tx.contract.receipt}/>}</div>}
-        <p className="note" role="status">{networkError ? '네트워크 상태를 불러오지 못했습니다.' : network?.reason || (network?.ready ? '지갑 서명으로 테스트 KRWT를 사업 금고에 예치할 수 있습니다.' : '연결 상태를 확인하고 있습니다.')}</p>
-        {network?.rpcReachable && <div className="note mono">RPC 연결됨 · 슬롯 {network.slot.toLocaleString('ko-KR')}</div>}
         {network?.cluster === 'devnet' && <dl className="defs solana-accounts">
           <div><dt>수수료 지갑</dt><dd>
             <a href={network.platformExplorer} target="_blank" rel="noreferrer">{network.platform}</a>
@@ -97,7 +113,10 @@ function LiveFunding({ v, replay }) {
         {tx?.demo && <div className="solana-proof"><b>시연용 사업에서 검증한 {tx.demo.amount.toLocaleString('ko-KR')} KRWT</b>
           <div className="link-row"><a className="link" href={tx.demo.deposit} target="_blank" rel="noreferrer">예치 영수증 ↗</a>
             <a className="link" href={tx.demo.refund} target="_blank" rel="noreferrer">전액 환급 영수증 ↗</a></div></div>}
-      </Sheet>
+      </Sheet>);
+  const externalWallet = me?.wallet && me.wallet.kind !== 'test' && network?.cluster === 'devnet';
+  return (
+    <>
       {f.halt && <Sheet no="!" label="사업 중단" className="alert">
         <h3>이 사업은 중단되었습니다</h3><p className="prose">{f.halt.reason}</p>
         <dl className="defs"><div><dt>확인 자료</dt><dd>{f.halt.evidence?.map((e, i) => <span key={i}>{e.text} — {e.by} · {fmtTime(e.at)} </span>)}</dd></div>
@@ -124,7 +143,7 @@ function LiveFunding({ v, replay }) {
           try { await act(() => post('/api/ventures/' + v.id + '/escrow', {}), '사업 금고를 확인했습니다'); await Promise.all([reload(),refreshReceipts(),refreshNetwork()]); }
           finally { setOpening(false); }
         }}>{opening ? '금고 확인 중…' : '사업 금고 개설'}</button>}
-        {!open && !f.rounds.length && <p className="note warn">최소 참여금과 모집 기한이 아직 정해지지 않아 예치를 받지 않습니다. 정해지지 않은 조건을 확정된 것처럼 표시하지 않습니다.</p>}
+        {!open && !f.rounds.length && <p className="note warn">{v.status === 'shelved' ? '검증 AI가 이 사업안의 근거가 부족하다고 판단해 투자 모집을 열지 않았습니다. 위 금액은 AI가 계산한 계획 예산입니다.' : '최소 참여금과 모집 기한이 아직 정해지지 않아 예치를 받지 않습니다. 정해지지 않은 조건을 확정된 것처럼 표시하지 않습니다.'}</p>}
         {me?.role === 'admin' && !f.rounds.length && <div className="admin-box"><b>운영자: 모집 조건 정하기</b><label>최소 참여금(원)<input value={terms.min} onChange={(e) => setTerms({ ...terms, min: e.target.value })} /></label><label>모집 기간(일)<input value={terms.days} onChange={(e) => setTerms({ ...terms, days: e.target.value })} /></label>
           <button className="btn sm" onClick={() => act(() => post(`/api/ventures/${v.id}/funding/open`, { minContribution: Number(terms.min), deadline: new Date(Date.now() + Number(terms.days) * 86400e3).toISOString() }), '모집을 열었습니다').then(reload)}>모집 개시</button></div>}
       </Sheet>
@@ -134,10 +153,12 @@ function LiveFunding({ v, replay }) {
             {open && <div className="deposit"><label>예치 금액(원)<input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={min ? `${min.toLocaleString('ko-KR')} 이상` : ''} /></label>
               <div className="chip-row">{[min, 1_000_000, 5_000_000, f.remaining].filter((x, i, a) => x && a.indexOf(x) === i && x <= f.remaining).map((x) => <button key={x} className="chip" onClick={() => setAmount(String(x))}>{x === f.remaining ? '남은 금액 전부' : manwon(x)}</button>)}</div>
               {extraUnits > 0 && <p className="note">예치 후 내 예상 참여 비율 {pct(((f.mine?.units || 0) + extraUnits) / (totalUnits + extraUnits))} (현재 참여자 기준). 의결권은 회원당 한 표입니다.</p>}
+              {externalWallet && <p className="note wallet-net"><Icon n="warn" s={13} />{wallet.walletName(me.wallet.kind)}의 네트워크를 <b>Solana Devnet</b>으로 바꾼 뒤 서명하세요. 메인넷 상태로 서명하면 지갑이 거래를 미리 실행하다 실패합니다.</p>}
               <button className="btn accent wide" disabled={!!step || !(extraUnits > 0) || network?.state === 'needs_sol'} onClick={deposit}>{step ? `${step} 중…` : '이 사업에 예치'}</button>
               <p className="hint">예치금은 이 사업의 에스크로에만 들어가며 다른 사업과 섞이지 않습니다. 현장 확인에서 핵심 전제가 틀리면 미집행 예치금은 전액 반환됩니다.</p></div>}
           </>)}
       </Sheet>
+      {interest}
       {f.mine && (f.mine.deposits.length > 0) && <Sheet no="03" label="내 참여" title={f.mine.amount ? `${manwon(f.mine.amount)} · 참여 비율 ${pct(f.mine.share)}` : '확인된 예치 없음'}>
         <ul className="rows">{f.mine.deposits.map((d) => <li key={d.id}><St s={d.status} /><b className="num">{manwon(d.amount)}</b><span className="mono">{fmtTime(d.created_at)} · 사업계획 v{d.plan_version}</span>{d.error && <em className="neg">{d.error}</em>}</li>)}</ul>
         {f.mine.payouts.length > 0 && <><h5>환급·정산 내역</h5><ul className="rows">{f.mine.payouts.map((p) => <li key={p.id}><St s={p.status} /><Tag>{KIND[p.kind]}</Tag><b className="num">{manwon(p.amount)}</b><span className="mono">{fmtTime(p.paid_at || p.created_at)}</span>{p.basis?.reason && <em>{p.basis.reason}</em>}</li>)}</ul></>}
@@ -147,7 +168,10 @@ function LiveFunding({ v, replay }) {
         return <Sheet key={c.id} no="!" label="사업 조건 변경 — 재동의" className="alert"><p className="prose">{c.reason}</p>
           <div className="calc-changes"><span><em>모집 목표</em><b className="num">{manwon(c.before.target)}</b><i>→</i><b className="num to">{manwon(c.after.target)}</b></span><span><em>설립비</em><b className="num">{manwon(c.before.setup)}</b><i>→</i><b className="num to">{manwon(c.after.setup)}</b></span></div>
           <p className="note">기한 {fmtTime(c.deadline)} · 동의 {c.consents.filter((k) => k.decision === 'agree').length} · 철회 {c.consents.filter((k) => k.decision === 'withdraw').length} · 미응답 {c.consents.filter((k) => k.decision === 'pending').length}. 철회하면 예치금 전액이 지갑으로 돌아오고 모집액 집계에서 빠집니다.</p>
-          {mine?.decision === 'pending' && <div className="cta-row"><button className="btn accent" onClick={() => act(() => post(`/api/consents/${c.id}`, { decision: 'agree' }), '변경된 조건에 동의했습니다').then(reload)}>변경에 동의</button><button className="btn" onClick={() => act(() => post(`/api/consents/${c.id}`, { decision: 'withdraw' }), '예치금을 철회했습니다').then(() => { reload(); refreshMe(); })}>철회하고 돌려받기</button></div>}
+          {mine?.decision === 'pending' && <div className="cta-row"><button className="btn accent" onClick={() => act(() => post(`/api/consents/${c.id}`, { decision: 'agree' }), '변경된 조건에 동의했습니다').then(reload)}>변경에 동의</button><button className="btn" onClick={() => act(() => post(`/api/consents/${c.id}`, { decision: 'withdraw' })).then((r) => {
+            const paid = r?.payouts?.every((p) => p.status === 'paid');
+            if (r) toast(paid ? '예치금을 철회하고 지갑으로 돌려받았습니다' : '철회를 접수했습니다. 지갑 반환은 체인 확인이 끝나면 자동으로 다시 시도합니다');
+            reload(); refreshMe(); })}>철회하고 돌려받기</button></div>}
           {mine && mine.decision !== 'pending' && <p className="note">내 결정: {mine.decision === 'agree' ? '동의' : '철회'}</p>}</Sheet>; })}
       {f.opening && <Sheet no="04" label="개업 정산 — 초과 자본 반환"><dl className="defs">
         <div><dt>실제 설립비</dt><dd className="num">{manwon(f.opening.actualSetup)} <em>(계획 {manwon(f.opening.planned.setup)})</em></dd></div><div><dt>이미 지급한 비용</dt><dd className="num">{manwon(f.opening.paidTotal)}</dd></div>
@@ -170,8 +194,17 @@ function LiveFunding({ v, replay }) {
         {t.explorer ? <a className="link" href={t.explorer} target="_blank" rel="noreferrer">Devnet 거래 보기 <Icon n="ext" s={12} /></a> : <span title={t.signature} className="mono">{t.signature.slice(0, 14)}…</span>}
         {t.verifiable && <SolanaReceipt ventureId={v.id} transfer={t}/>}
       </li>)}</ul> : <p className="note">이 사업의 예치·환급 거래가 확인되면 여기에 영수증이 표시됩니다.</p>}</Sheet>}
+      {networkSheet}
     </>
   );
+}
+// 참여 탭 첫 로딩: 실제 화면과 같은 자리에 카드 모양을 먼저 그린다
+function InvestLoading() {
+  return <div className="invest-loading" role="status" aria-live="polite">
+    <div className="il-card"><i className="il-line w40" /><i className="il-line w70 tall" /><i className="il-bar" /><div className="il-row"><i /><i /><i /></div></div>
+    <div className="il-card"><i className="il-line w30" /><i className="il-line w90" /><i className="il-btn" /></div>
+    <p className="il-cap"><span className="il-dot" />사업 금고와 모집 현황을 불러오는 중</p>
+  </div>;
 }
 function PayeeForm({ vid }) {
   const [p, setP] = useState({ name: '', wallet: '', role: 'landlord' });
@@ -239,9 +272,9 @@ function FieldForm({ w, reload }) {
     <Photos value={photos} onChange={setPhotos} /><button className="btn accent wide" disabled={!answered || !photos.length} onClick={submit}>확인 결과 제출</button><p className="hint">네 항목에 답하고 현장 사진을 한 장 이상 올려 주세요. 하나라도 ‘아니오’면 사업을 중지하고 미집행 예치금의 환급 절차를 시작합니다.</p></div>;
 }
 function Progress({ v }) {
-  const [d, reload] = useData(`/api/ventures/${v.id}/progress`, ['work', 'gov', 'funding']);
+  const [d, reload, loadError] = useData(`/api/ventures/${v.id}/progress`, ['work', 'gov', 'funding']);
   const me = useStore((s) => s.me); const [rep, setRep] = useState({}); const [photos, setPhotos] = useState([]);
-  if (!d) return <Skeleton />;
+  if (!d) return loadError ? <LoadFailed what="진행 상황" error={loadError} retry={reload} /> : <Skeleton />;
   const roles = d.access.roles; const is = (r) => d.access.admin || roles.includes(r);
   const cur = STAGE_IDX[v.status] ?? 0;
   const fcWork = d.work.find((w) => w.kind === 'field_check'); const fcRep = d.reports.find((r) => r.kind === 'field_check');
@@ -325,7 +358,7 @@ function Ads({ v, d, reload, is }) {
 
 // ── 운영 ────────────────────────────────────────────────────────────────────
 function Operations({ v }) {
-  const [d, reload] = useData(`/api/ventures/${v.id}/operations`, ['ops', 'funding', 'gov']);
+  const [d, reload, loadError] = useData(`/api/ventures/${v.id}/operations`, ['ops', 'funding', 'gov']);
   const [range, setRange] = useState('daily'); const [lines, setLines] = useState({}); const [bill, setBill] = useState({ kind: 'utility' }); const [xf, setXf] = useState({});
   const pendingSale = useRef(null);
   const [savingSale, setSavingSale] = useState(false);
@@ -344,7 +377,7 @@ function Operations({ v }) {
     } catch (e) { toast(e.message, 'error'); }
     finally { sale.busy = false; setSavingSale(false); }
   }
-  if (!d) return <Skeleton />;
+  if (!d) return loadError ? <LoadFailed what="운영 정보" error={loadError} retry={reload} /> : <Skeleton />;
   const is = (r) => d.access.admin || d.access.roles.includes(r);
   if (!d.opened) return <div className="pad"><p className="empty">아직 개업 전입니다. 개업하면 매출·비용·재고·운영 보고와 정산 내역이 매일 갱신됩니다.</p></div>;
   const rows = range === 'daily' ? d.daily.map((x) => ({ k: x.date, revenue: x.revenue, cost: x.cogs + x.rent + x.wage + x.utility + x.ad + x.other, profit: x.profit })) : d[range].map((x) => ({ k: x.period, revenue: x.revenue, cost: x.cogs + x.opex, profit: x.profit }));

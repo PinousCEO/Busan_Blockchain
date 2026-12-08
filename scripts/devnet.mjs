@@ -10,5 +10,5 @@ process.env.PORT = process.env.DEVNET_PORT || '8788';
 process.env.HOST = process.env.DEVNET_HOST || '127.0.0.1';
 
 const { seedSolanaDemo } = await import('./seed-solana-demo.mjs');
-seedSolanaDemo(path.join(data, 'app.db'));
+seedSolanaDemo(path.join(data, 'app.db'), { publicSnapshot: true });
 await import('../server/index.js');

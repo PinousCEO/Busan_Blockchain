@@ -82,7 +82,7 @@ export async function buildBrief(ventureId) {
   for (const a of alts) {
     const subs = archetype(a.typeId).competitorSubs;
     const comp = selectStores(st, { subs, radius: 500 }).sort((x, y) => x.d - y.d);
-    add('comp_' + a.id, `${a.name} 경쟁 업종(${subs.join('·')})`, { camera: { target: 'zone', zoom: 15.2 }, ring: 500, show: { type: 'competitors', subs, radius: 500, label: `${subs.join('·')}` } },
+    add('comp_' + a.id, `${a.name}의 비교 업종 등록 위치(${subs.join('·')})`, { camera: { target: 'zone', zoom: 15.2 }, ring: 500, show: { type: 'competitors', subs, radius: 500, label: `${subs.join('·')} 등록 위치` } },
       { '150m내': comp.filter((x) => x.d <= 150).length, '300m내': comp.filter((x) => x.d <= 300).length, '500m내': comp.length, ...(comp[0] ? { 가장가까운곳: `${comp[0].n} ${comp[0].d}m` } : {}) });
   }
   const fac = (id, label, kinds) => { const items = zone.facilities.filter((f) => kinds.includes(f.k) && f.n); if (items.length) add(id, label, { camera: { target: 'zone', zoom: 15 }, show: { type: 'facilities', kinds, label } },
@@ -110,7 +110,7 @@ export async function buildBrief(ventureId) {
       topFood: ta.foodBySub.slice(0, 8).map((x) => `${x.name} ${x.count}곳`), menu: ta.menu, hours: ta.hours ? { basis: ta.hours.basis, 영업시간확보점포: ta.hours.poisWithHours } : null,
       facilities: Object.fromEntries(Object.entries(ta.facilities || {}).filter(([, x]) => x.nearest.length).map(([, x]) => [x.label, x.nearest.slice(0, 2).map((y) => `${y.name} ${y.d}m`)])),
       source: `${registrySource().title} (${registrySource().baseDate} 기준)` },
-    alternatives: alts.map((a) => ({ id: a.id, name: a.name, type: a.typeName, recommended: a.id === rec.id, tagline: a.tagline, whyHere: a.whyHere, observedFacts: a.observedFacts, hypotheses: a.hypotheses,
+    alternatives: alts.map((a) => ({ id: a.id, name: a.name, type: a.typeName, recommended: a.id === rec.id, tagline: a.tagline, whyHere: a.whyHere, observedFacts: a.observedFacts, hypotheses: a.hypotheses, marketEvidence: a.marketEvidence || [],
       targetCustomers: a.targetCustomers, customerLogic: (a.customerLogic || []).map((x) => ({ 고객군: x.segment, 오는이유: x.why, 근거: x.evidence, 근거수준: ({ confirmed: '자료로 확인', inferred: '추정', none: '근거 없음' })[x.level] || x.level, 비중: `${x.sharePct}%` })), timeBands: a.timeBands, competition: a.competition, operations: a.operations, pros: a.pros, cons: a.cons, risks: a.risks, toVerify: a.toVerify,
       money: { 설립비: M(a.calc.setup), 초기운영자금: M(a.calc.opex), 예비비30퍼센트: M(a.calc.reserve), 모집목표: M(a.calc.target), 월매출: M(a.calc.revenue), 월손익: M(a.calc.profit), 월고정비: M(a.calc.fixed) },
       assumptions: { 하루예상결제건수: `${a.assumptions.dailyVisitors}건`, 객단가: `${a.assumptions.ticket.toLocaleString('ko-KR')}원`, 면적: `${a.assumptions.areaM2}㎡`, 월임대료: M(a.assumptions.monthlyRent), 보증금: M(a.assumptions.deposit),
@@ -169,6 +169,10 @@ export function validateScript(scenes, brief, cues) {
     (s.beats || []).forEach((b, bi) => {
       const where = `장면 ${si + 1}(${s.chapter}) ${bi + 1}번째`;
       if (!cues[b.cue_id]) errors.push(`${where}: 없는 cue_id "${b.cue_id}"`);
+      if (['recommend', 'reasons', 'counter'].includes(s.chapter) && brief.recommendation?.id &&
+          b.cue_id?.startsWith('comp_') && b.cue_id !== 'comp_' + brief.recommendation.id) {
+        errors.push(`${where}: 추천안에 다른 사업 대안의 점포 지도를 사용할 수 없습니다`);
+      }
       if (!b.text || b.text.length < 8) errors.push(`${where}: 문장이 비어 있음`);
       if (b.text?.length > 170) errors.push(`${where}: 문장이 너무 김(${b.text.length}자, 170자 이하)`);
       for (const t of numTokens(b.text || '')) if (!allowed.has(t)) errors.push(`${where}: 자료에 없는 숫자 "${t}" — 브리프의 값만 쓰십시오`);

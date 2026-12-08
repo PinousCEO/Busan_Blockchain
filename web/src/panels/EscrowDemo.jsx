@@ -9,11 +9,12 @@ const percent = (n, total) => total ? (100 * n / total).toLocaleString('ko-KR', 
 const names = ['가람', '나래', '다온'];
 const walletName = i => (names[i] || '참여자 ' + (i + 1)) + ' 지갑';
 const short = s => s.slice(0, 5) + '…' + s.slice(-5);
+const devnetReceipt = signature => 'https://explorer.solana.com/tx/' + encodeURIComponent(signature) + '?cluster=devnet';
 const theme = ['#32705a', '#c47d41', '#57749b'];
 
 function Receipt({ record, event }) {
   const receipt = event || record.opened;
-  const explorer = record.cluster === 'devnet' ? 'https://explorer.solana.com/tx/' + receipt.signature + '?cluster=devnet' : null;
+  const explorer = record.cluster === 'devnet' ? devnetReceipt(receipt.signature) : null;
   return <details className="ed-proof"><summary>원장 영수증과 금고 주소</summary>
     <dl>
       <div><dt>확인한 원장</dt><dd>{record.cluster === 'devnet' ? 'Solana Devnet' : '로컬 Solana'} · 슬롯 {number(receipt.slot)}</dd></div>
@@ -110,6 +111,10 @@ function EscrowDialog({ v, close }) {
             <div className="ed-controls"><button onClick={() => setCursor(c => c - 1)} disabled={!cursor}>이전</button>
               <button className="ed-primary" onClick={() => setCursor(c => lastStep ? 0 : c + 1)}>{lastStep ? '다시 보기' : next.kind === 'deposit' ? walletName(next.participant) + ' 예치 보기' : walletName(next.participant) + ' 환급 보기'}</button></div>
             <p className="ed-note">{new Date(record.verifiedAt).toLocaleDateString('ko-KR')} 확인 · 시연 전용 금고</p>
+            {record.cluster === 'devnet' && <nav className="ed-receipts" aria-label="공개 Devnet 영수증">
+              <a href={devnetReceipt(record.transfers[0].signature)} target="_blank" rel="noreferrer">첫 예치 영수증 ↗</a>
+              <a href={devnetReceipt(record.transfers.at(-1).signature)} target="_blank" rel="noreferrer">마지막 환급 영수증 ↗</a>
+            </nav>}
           </div> : <Sandbox events={custom} setEvents={setCustom} totals={totals} target={target} count={count}/>}
           {replay && <Receipt record={record} event={last}/>}
           <p className="ed-sr" role="status">{title}. 금고 {number(balance)} KRWT, 누적 환급 {number(totals.refunded)} KRWT.</p>
@@ -119,8 +124,21 @@ function EscrowDialog({ v, close }) {
   </dialog>;
 }
 
+export function escrowLinkIsOpen(id) {
+  return location.hash === '#escrow' && new URLSearchParams(location.search).get('venture') === id;
+}
+
 export default function EscrowDemo({ v, onClose }) {
-  const [open, setOpen] = useState(() => location.hash === '#escrow' && new URLSearchParams(location.search).get('venture') === v.id);
+  const [open, setOpen] = useState(() => escrowLinkIsOpen(v.id));
+  useEffect(() => {
+    const sync = () => {
+      const show = escrowLinkIsOpen(v.id);
+      setOpen(show);
+      if (!show) onClose?.();
+    };
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, [v.id, onClose]);
   if (!v.active?.target) return null;
   function toggle(show) {
     const url = new URL(location.href);
