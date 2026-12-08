@@ -10,6 +10,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { haversine } from '../server/geo.js';
 import { overpassCacheFile, zoneQuery } from '../server/data/osm.js';
+import { spawnSync } from 'node:child_process';
+import { ffmpeg } from '../server/lib/tts.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const OUT = path.join(ROOT, 'server', 'examples', 'public-demo');
@@ -31,7 +33,11 @@ const copyMedia = (url) => {
   if (!fs.existsSync(src)) return false;
   const dest = path.join(OUT, 'media', m[1]);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.copyFileSync(src, dest);
+  // 목록 썸네일·패널 머리 이미지는 폭 640px 팔레트 PNG로 줄여 저장소를 가볍게 한다(ffmpeg가 없으면 원본 복사)
+  if (m[1].endsWith('.png') && ffmpeg) {
+    const r = spawnSync(ffmpeg, ['-v', 'error', '-y', '-i', src, '-vf', 'scale=640:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=192[p];[b][p]paletteuse=dither=sierra2_4a', dest]);
+    if (r.status !== 0) fs.copyFileSync(src, dest);
+  } else fs.copyFileSync(src, dest);
   media.push(m[1]);
   return true;
 };
@@ -49,7 +55,8 @@ for (const row of all(`SELECT id,name,status,lat,lng,sigungu,plan,plan_version,i
     if (!ir || ir.plan_version !== row.plan_version) throw new Error(row.id + ': 현재 사업계획과 맞는 공개 IR이 없습니다.');
     const script = JSON.parse(ir.script);
     for (const scene of script.scenes || []) for (const beat of scene.beats || []) if (beat.audio?.url && !copyMedia(beat.audio.url)) delete beat.audio.url;
-    if (script.media?.video && !copyMedia(script.media.video.url)) delete script.media.video;
+    // IR 영상(수 MB)은 검증을 통과한 사업만 넣는다. 다른 사업은 앱 안의 나레이션 IR로 본다.
+    if (script.media?.video && !(plan.review?.overall === 'pass' && copyMedia(script.media.video.url))) delete script.media.video;
     ir.script = JSON.stringify(script);
     const d = [kv(`deck.${row.id}.v${ir.version}`), kv(`deck.${row.id}`)].find((x) => x?.irVersion === ir.version && copyMedia(x.url));
     deck = d ? { url: d.url, slides: d.slides, images: d.images, irVersion: d.irVersion, at: d.at } : null;

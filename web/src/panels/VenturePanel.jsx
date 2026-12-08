@@ -409,7 +409,8 @@ export default function VenturePanel() {
       <header className="panel-head">
         {tab === 'space' ? <button className="hero-x" onClick={clearSelection} aria-label="닫기"><Icon n="close" s={15} /></button> :
         <div className="hero" style={{ backgroundImage: `${v.active?.conceptId ? `url(/media/gen/${v.id}/space-concept-${v.active.conceptId}-iso.png), ` : ''}url(/media/gen/${v.id}/cue-site.png), linear-gradient(135deg, #F3F1EC 0%, #E4EAEC 100%)` }}>
-          <span className="hero-tag" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.plan?.review?.planVersion === v.planVersion && v.plan.review.overall === 'pass' ? (v.plan.review.volumeObservation ? ' · 기획안 심사 통과' : ' · 이전 심사 기록') : ''}</span>
+          <span className="hero-tag" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.plan?.review?.planVersion === v.planVersion && v.plan.review.overall === 'pass' ? (v.plan.review.volumeObservation ? ' · 기획안 심사 통과' : ' · 이전 심사 기록')
+            : v.plan?.review?.overall === 'revise' && v.status !== 'shelved' ? ' · 조건부 — 시범 판매 확인 후 모집' : ''}</span>
           <button className="hero-x" onClick={clearSelection} title="닫기" aria-label="닫기"><Icon n="close" s={15} /></button>
           {hasPlan && <span className="hero-acts"><button onClick={() => set({ tab: 'space' })}><Icon n="layers" s={14} />전후 비교</button><button onClick={() => set({ stage: { type: 'space', mode: 'concept' } })}><Icon n="cube" s={14} />매장 3D</button>{(v.listing?.areaPhotos?.length || v.listing?.photos?.length) ? <button onClick={() => set({ stage: { type: 'photos' } })}><Icon n="camera" s={14} />사진</button> : null}</span>}
         </div>}

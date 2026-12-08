@@ -2,7 +2,7 @@
 import { runAgent } from './agent.js';
 import { ask } from './provider.js';
 import { HOUSE_RULES } from './rules.js';
-import { ensureReviewed } from './reviewer.js';
+import { ensureReviewed, conditionalOpen } from './reviewer.js';
 import { ensurePitch } from './pitch.js';
 import { startTask, finishTask, failTask, runTask } from '../tasks.js';
 import { callTool } from '../mcp/registry.js';
@@ -46,7 +46,8 @@ export async function produceIr(ventureId, { media = true } = {}) {
   try {
     // 사업 논리 검증을 통과한 계획으로만 IR을 만든다(지금 버전을 검증한 기록이 없으면 먼저 검증한다)
     const review = await ensureReviewed(ventureId, runId);
-    if (review.overall !== 'pass') throw new Error(`사업 논리 검증을 통과하지 못해 IR을 만들지 않습니다 — ${review.summary}`);
+    const conditional = conditionalOpen(review, getVentureRaw(ventureId).plan);
+    if (review.overall !== 'pass' && !conditional) throw new Error(`사업 논리 검증을 통과하지 못해 IR을 만들지 않습니다 — ${review.summary}`);
     // 발표의 뼈대: 추천(결론)과 근거
     await ensurePitch(ventureId, runId);
     const before = v.irVersion || 0;
@@ -63,7 +64,9 @@ export async function produceIr(ventureId, { media = true } = {}) {
    - funding: 모집액과 회원 1인 1표 등 참여자가 돈을 맡기며 알아야 할 조건을 간결하게 말합니다.
    - risks: 이 사업을 멈추는 구체적인 조건과 전액 환급 요건(미집행·구속력 있는 지급 의무 없음)을 말합니다. 공통 진행 절차와 조사 점검표는 이용 안내에서 볼 수 있습니다.
 3) ir-studio.save_ir_script 로 저장합니다. 검증 오류가 돌아오면 해당 문장을 고쳐 다시 저장합니다.
-마지막 응답은 저장한 IR 버전을 한 문장으로 알려 주십시오.` });
+${conditional ? `[조건부 공개] 검증 AI는 이 사업을 '보완 필요'로 판단했습니다: ${review.summary}
+recommend 와 risks 에서 한 번씩, 이 자리의 결제 규모 근거가 아직 없어 시범 판매·사전 예약으로 손익분기 결제 수를 확인하기 전에는 개업 자금을 쓰지 않는다는 조건을 분명히 말합니다.
+` : ''}마지막 응답은 저장한 IR 버전을 한 문장으로 알려 주십시오.` });
     let ir = IR.getIr(ventureId);
     if (!ir || ir.version <= before) throw new Error('AI가 IR 대본을 저장하지 못했습니다: ' + res.text.slice(0, 300));
     IR.updateIr(ventureId, ir.version, (x) => { x.model = res.model; x.author = { provider: res.provider, model: res.model, ms: res.ms }; });
@@ -80,7 +83,7 @@ export async function produceIr(ventureId, { media = true } = {}) {
     IR.updateIr(ventureId, ir.version, (x) => { x.verification = { at: now(), summary: report.summaryText, issues: report.issues, revised, model: report.model, passed: !report.issues.some((i) => i.severity === 'high') }; });
 
     await callTool('narration', 'narrate_ir', { venture_id: ventureId }, { runId, ventureId });
-    if (getVentureRaw(ventureId).status === 'researching') setStatus(ventureId, 'ir_open', 'IR 공개');
+    if (['researching', 'shelved'].includes(getVentureRaw(ventureId).status)) setStatus(ventureId, 'ir_open', conditional ? 'IR 조건부 공개' : 'IR 공개');
     if (media) {
       // 자료 제작은 실패해도 IR 공개를 막지 않는다(작업 기록에 실패로 남는다)
       for (const [srv, tool, args] of [['ir-slides', 'build_deck', { venture_id: ventureId }], ['ir-video', 'render_clip', { venture_id: ventureId, kind: 'site_orbit', seconds: 8 }], ['ir-video', 'render_clip', { venture_id: ventureId, kind: 'concept_walk', seconds: 8 }], ['ir-video', 'render_ir_video', { venture_id: ventureId }]]) {

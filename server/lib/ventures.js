@@ -58,6 +58,8 @@ export function ventureView(id, { light = false } = {}) {
 export function listVentures({ includeTest = false } = {}) {
   return q.all('SELECT id FROM ventures ORDER BY created_at').map((r) => ventureView(r.id, { light: true })).filter((v) => includeTest || !v.plan?.isTest).map((v) => ({
     isTest: !!v.plan?.isTest,
+    conditional: v.plan?.review?.overall === 'revise' && v.status !== 'shelved', // 조건부 공개(시범 판매로 결제 규모 확인 후 개업)
+    idea: (v.plan?.alternatives?.find((a) => a.id === v.plan.recommendedId) || v.plan?.alternatives?.[0])?.typeName || null, // 지도 표시용 대표 업종
     id: v.id, name: v.name, status: v.status, statusLabel: v.statusLabel, statusColor: v.statusColor, lat: v.lat, lng: v.lng, sigungu: v.sigungu,
     adong: v.listing?.adong, address: v.listing?.address, listingId: v.listing?.id || null, planVersion: v.planVersion, irVersion: v.irVersion,
     recommended: v.plan?.alternatives?.find((a) => a.id === v.plan.recommendedId)?.name || null,

@@ -181,7 +181,7 @@ export default function App() {
     if (!ready || !mapReady || !d) return;
     d.setVentures(ventures, ventureId);
     d.setListings(listings, new Set(ventures.map((v) => v.listingId)));
-    const counts = {}; for (const v of ventures) if (v.status !== 'shelved') counts[v.sigungu] = (counts[v.sigungu] || 0) + 1;
+    const counts = {}; for (const v of ventures) counts[v.sigungu] = (counts[v.sigungu] || 0) + 1; // 검증 보류 사업도 AI가 기획한 사업으로 센다
     d.setDistrictCounts(counts);
   }, [ready, mapReady, ventures, listings, ventureId]);
 

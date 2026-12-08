@@ -21,7 +21,7 @@ export default function SearchBar() {
   const groupLabel = on.length === Object.keys(GROUPS).length ? '모든 업종' : on.length === 0 ? '업종 없음' : on.length <= 2 ? on.map((g) => GROUPS[g].label).join(' · ') : `${GROUPS[on[0]].label} 외 ${on.length - 1}`;
   const tg = (g) => { const next = { ...groupsOn, [g]: !groupsOn[g] }; set({ groupsOn: next }); twinRef.current?.setGroups(next); };
   const all = (v) => { const next = Object.fromEntries(Object.keys(GROUPS).map((g) => [g, v])); set({ groupsOn: next }); twinRef.current?.setGroups(next); };
-  const counts = {}; for (const v of ventures) if (v.status !== 'shelved') counts[v.sigungu] = (counts[v.sigungu] || 0) + 1;
+  const counts = {}; for (const v of ventures) counts[v.sigungu] = (counts[v.sigungu] || 0) + 1;
   return (
     <div className={'search' + (open ? ' active' : '')} ref={ref}>
       <button className={'s-seg' + (open === 'region' ? ' on' : '')} onClick={() => setOpen(open === 'region' ? null : 'region')}><b>지역</b><span>{district || '부산 전체'}</span></button>

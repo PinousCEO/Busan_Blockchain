@@ -33,6 +33,18 @@
   .app.ir-on .hud { top: auto; bottom: 214px; }
 }
 
+/* 지도 사업 표시: 업종 이름 + 작은 상태 꼬리표 */
+.mk-venture .pin em { margin-left: 2px; padding: 2px 7px; border-radius: 999px; background: var(--bg2); color: var(--ink3); font-size: 11.5px; font-style: normal; font-weight: 600; }
+.mk-venture:not(.held) .pin em { background: #FFF1EC; color: var(--accent2); }
+.mk-venture.held .pin { color: var(--ink); font-weight: 600; }
+.mk-venture.sel .pin em { background: rgba(255, 255, 255, 0.18); color: #fff; }
+/* 부산 전체 축척: 보류 사업은 작은 점으로(모집 사업만 금액을 띄운다). 구 축척: 이름만. 동네 축척: 이름 + 상태 */
+.z-city .mk-venture.held:not(.sel) .pin { width: 14px; height: 14px; padding: 0; gap: 0; justify-content: center; font-size: 0; border-radius: 50%; }
+.z-city .mk-venture.held:not(.sel) .pin em { display: none; }
+.z-city .mk-venture.held:not(.sel) .pin i { width: 6px; height: 6px; }
+.map:not(.z-zone) .mk-venture.held:not(.sel) .pin em { display: none; }
+.mk-venture.held:not(.sel) { z-index: 3; }
+
 /* 버튼 줄: 카드 안 버튼들의 높이와 간격을 맞춘다 */
 .sheet-sec .link-row { margin-top: 14px; gap: 8px; }
 .sheet-sec .link-row .btn.sm { height: 36px; padding: 0 12px; gap: 6px; border-radius: 9px; }

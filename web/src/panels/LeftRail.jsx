@@ -14,7 +14,7 @@ function VentureCard({ v, on, i }) {
     <li style={{ '--i': i }}><button className={'vcard' + (on ? ' on' : '') + (held ? ' held' : '')} onClick={() => selectVenture(v.id)}>
       <span className="th" style={thumb(v.id)} />
       <span className="tx">
-        <span className="st" style={{ '--c': v.statusColor }}><i />{v.statusLabel}</span>
+        <span className="st" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.conditional ? ' · 조건부' : ''}</span>
         <b>{v.name}</b>
         <span className="sub">{v.recommended ? v.recommended.replace(/\(가제\)/g, '').trim() : v.address}</span>
         {!held && v.target && <strong>모집 목표 {manwon(v.target)}</strong>}
@@ -61,14 +61,15 @@ function Regions() {
       <p className="rail-meta">등록 업소 {(city?.source?.rows || 0).toLocaleString()}곳 · {fmtDate(city?.source?.baseDate)} 기준</p>
       <div className="chips">
         <button className={'chip' + (view === 'districts' ? ' on' : '')} onClick={() => setView('districts')}>구·군</button>
-        <button className={'chip' + (view === 'ventures' ? ' on' : '')} onClick={() => setView('ventures')}>사업 {pub.length}</button>
+        <button className={'chip' + (view === 'ventures' ? ' on' : '')} onClick={() => setView('ventures')}>사업 {ventures.length}</button>
         <button className={'chip' + (view === 'listings' ? ' on' : '')} onClick={() => setView('listings')}>후보 공간 {free.length}</button>
       </div>
       {view === 'districts' && <ul className="d-list">{stats.map((d, i) => {
-        const n = ventures.filter((v) => v.sigungu === d.name && v.status !== 'shelved').length; const c = listings.filter((l) => l.sigungu === d.name).length;
+        const mine = ventures.filter((v) => v.sigungu === d.name), open = mine.filter((v) => v.status !== 'shelved').length;
+        const n = mine.length, c = listings.filter((l) => l.sigungu === d.name).length;
         return (<li key={d.name} style={{ '--i': i }}><button onClick={() => selectDistrict(d.name)}>
           <b>{d.name}</b><span className="d-bar"><i style={{ '--w': `${(d.stores / maxStores) * 100}%` }} /></span><span className="d-n">{d.stores.toLocaleString()}</span>
-          {(n > 0 || c > 0) && <span className="d-tags">{n > 0 && <em className="has">사업 {n}</em>}{c > 0 && <em>후보 공간 {c}</em>}</span>}
+          {(n > 0 || c > 0) && <span className="d-tags">{n > 0 && <em className="has">AI 사업 {n}{open ? ` · 모집 ${open}` : ''}</em>}{c > 0 && <em>후보 공간 {c}</em>}</span>}
         </button></li>);
       })}</ul>}
       {view === 'ventures' && <>

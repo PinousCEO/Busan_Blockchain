@@ -149,7 +149,10 @@ export class Director {
       const el = m.getElement();
       el.style.setProperty('--c', v.statusColor);
       el.classList.toggle('sel', v.id === selectedId);
-      const held = v.status === 'shelved'; const label = held ? '보류' : v.target ? manwon(v.target) : v.statusLabel;
+      // 보류 사업도 AI가 제안한 업종을 이름으로 보여 준다(지도에 '보류'만 가득하지 않게). 모집 사업은 모집 목표.
+      const held = v.status === 'shelved';
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const label = held ? `${esc(v.idea || 'AI 사업안')}<em>검증 보류</em>` : `${v.target ? manwon(v.target) : esc(v.statusLabel)}${v.conditional ? '<em>조건부</em>' : ''}`;
       el.classList.toggle('held', held);
       el.title = `${v.name} · ${v.statusLabel}`;
       el.innerHTML = `<span class="pin"><i style="background:${v.statusColor}"></i>${label}</span>`;

@@ -68,10 +68,15 @@ export async function reviewAndRevise(ventureId, runId) {
     review = await reviewPlan(ventureId, runId, 2);
   }
   const v = getVentureRaw(ventureId);
-  if (review.overall !== 'pass') { if (['researching', 'ir_open'].includes(v.status)) setStatus(ventureId, 'shelved', '사업 논리 검증을 통과하지 못해 보류'); }
-  else if (v.status === 'shelved') setStatus(ventureId, 'researching', '사업 논리 검증 통과');
+  const conditional = conditionalOpen(review, v.plan);
+  if (review.overall !== 'pass' && !conditional) { if (['researching', 'ir_open'].includes(v.status)) setStatus(ventureId, 'shelved', '사업 논리 검증을 통과하지 못해 보류'); }
+  else if (v.status === 'shelved') setStatus(ventureId, 'researching', conditional ? '조건부 공개 — 시범 판매로 결제 규모를 확인한 뒤 개업' : '사업 논리 검증 통과');
   return review;
 }
+
+/** 조건부 공개: 검증 AI가 고객 논리는 인정했지만 이 자리의 결제 근거가 부족하다고 본 '보완' 판정이고, 기획 AI가 추천안을 냈을 때.
+ *  IR과 모집은 열되, 시범 판매·사전 예약으로 손익분기 결제 수를 확인하기 전에는 개업 자금을 집행하지 않는다는 조건을 붙인다. '반려'는 계속 보류한다. */
+export const conditionalOpen = (review, plan) => review?.overall === 'revise' && !!plan?.recommendedId;
 
 /** IR을 만들기 전에: 지금 사업계획 버전을 검증한 기록이 없으면 검증부터 한다. */
 export async function ensureReviewed(ventureId, runId) {

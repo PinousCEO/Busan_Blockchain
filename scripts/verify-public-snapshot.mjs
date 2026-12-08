@@ -18,7 +18,8 @@ test('원본 DB가 없으면 저장소의 대연동 공개 자료로 사업계�
   seedSolanaDemo(path.join(os.tmpdir(), 'busan-no-source-' + process.pid + '.db'), { publicSnapshot: true });
   const list = listVentures();
   assert.ok(list.some((v) => v.id === 'v_66e3ea029a43' && v.status === 'funding'));
-  assert.ok(list.length >= 2 && list.every((v) => v.id === 'v_66e3ea029a43' || v.status === 'shelved'), '검증 보류 사업은 모집을 열지 않는다');
+  assert.ok(list.length >= 2 && list.every((v) => v.id === 'v_66e3ea029a43' || v.status === 'shelved' || (v.conditional && v.status === 'ir_open')),
+    '검증 보류 사업과 조건부 공개 사업은 예치 모집을 열지 않는다');
   assert.ok(L.searchListings({ limit: 400 }).filter((l) => l.provider !== 'test').length > 50, '실제 매물 전체를 넣는다');
   const board = B.bidBoard('v_66e3ea029a43', null);
   assert.equal(board.offers.filter((o) => o.example).length, 3);

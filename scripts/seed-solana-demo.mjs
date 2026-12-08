@@ -7,6 +7,7 @@ import { db, q, tx, kvGet, kvSet, J, now } from '../server/db.js';
 import { overpassCacheFile, zoneQuery } from '../server/data/osm.js';
 import { openFunding } from '../server/lib/funding.js';
 import { seedExampleBids } from '../server/lib/bids.js';
+import { getVentureRaw } from '../server/lib/ventures.js';
 import { saveListing } from '../server/lib/listings.js';
 
 // 원본 DB는 읽기 전용으로 연다. 회원, 거래, 지갑, 운영 기록은 복사하지 않는다.
@@ -35,7 +36,8 @@ export function seedSolanaDemo(source, { publicSnapshot = false } = {}) {
       if (!q.get('SELECT 1 FROM ventures LIMIT 1') && !(publicSnapshot && addPublicSnapshot())) addSampleVenture();
       if (published || publicSnapshot) for (const { id } of q.all("SELECT id FROM ventures WHERE status='shelved'")) seedExampleBids(id);
       for (const { id } of q.all("SELECT id FROM ventures WHERE status='ir_open'")) {
-        openFunding(id, { minContribution: 10000, deadline: new Date(Date.now() + 30 * 86400000).toISOString() });
+        if (getVentureRaw(id)?.plan?.review?.overall !== 'revise') // 조건부 공개 사업은 모집을 열지 않는다
+          openFunding(id, { minContribution: 10000, deadline: new Date(Date.now() + 30 * 86400000).toISOString() });
         // 시연 환경(원본 DB 또는 공개 자료)에서만 예시 견적을 넣는다. 검증 스크립트의 가상 매장은 빈 입찰로 둔다.
         if (published || publicSnapshot) seedExampleBids(id);
       }
@@ -60,12 +62,26 @@ export function syncPublished(source) {
         INSERT OR IGNORE INTO ventures(id,name,status,lat,lng,sigungu,plan,plan_version,ir_version,funding,created_at,updated_at)
           SELECT id,name,status,lat,lng,sigungu,plan,plan_version,ir_version,'{}',created_at,updated_at
           FROM published.ventures WHERE status IN ('ir_open','shelved') AND plan_version>0 AND COALESCE(json_extract(plan,'$.isTest'),0)=0;
+        -- 원본에서 새 계획·IR이 나왔거나 보류가 풀린 사업: 시연 장부에 모집·예치 기록이 없을 때만 새 내용으로 바꾼다
+        UPDATE ventures SET name=p.name, status=p.status, plan=p.plan, plan_version=p.plan_version, ir_version=p.ir_version, updated_at=p.updated_at
+          FROM published.ventures p
+          WHERE ventures.id=p.id AND p.status IN ('ir_open','shelved')
+            AND (ventures.plan_version<>p.plan_version OR ventures.ir_version<>p.ir_version OR (ventures.status='shelved') <> (p.status='shelved'))
+            AND (ventures.status='shelved' OR NOT EXISTS (SELECT 1 FROM rounds r WHERE r.venture_id=ventures.id))
+            AND NOT EXISTS (SELECT 1 FROM deposits d WHERE d.venture_id=ventures.id);
         INSERT OR IGNORE INTO plan_versions SELECT p.* FROM published.plan_versions p JOIN ventures v ON p.venture_id=v.id;
         INSERT OR IGNORE INTO ir_versions SELECT i.* FROM published.ir_versions i JOIN ventures v ON i.venture_id=v.id;
         INSERT OR IGNORE INTO kv SELECT k.* FROM published.kv k
           WHERE EXISTS(SELECT 1 FROM ventures v WHERE k.key IN ('clips.'||v.id,'irvideo.'||v.id,'deck.'||v.id));
       `);
-      for (const { id } of q.all("SELECT id FROM ventures WHERE status='ir_open' AND id NOT IN (SELECT venture_id FROM rounds)"))
+      // 조건부 공개 사업은 IR과 투자 의향만 받는다(시범 판매로 결제 규모를 확인한 뒤 모집). 예치가 없으면 이미 연 모집도 닫는다.
+      for (const { id } of q.all(`SELECT id FROM ventures WHERE status='funding' AND json_extract(plan,'$.review.overall')='revise'
+          AND NOT EXISTS (SELECT 1 FROM deposits d WHERE d.venture_id=ventures.id)`)) {
+        q.run('DELETE FROM rounds WHERE venture_id=?', id);
+        q.run("UPDATE ventures SET status='ir_open', funding='{}' WHERE id=?", id);
+      }
+      for (const { id } of q.all(`SELECT id FROM ventures WHERE status='ir_open' AND id NOT IN (SELECT venture_id FROM rounds)
+          AND COALESCE(json_extract(plan,'$.review.overall'),'pass')<>'revise'`))
         openFunding(id, { minContribution: 10000, deadline: new Date(Date.now() + 30 * 86400000).toISOString() });
       for (const { id } of q.all("SELECT id FROM ventures WHERE status IN ('ir_open','funding','shelved') AND COALESCE(json_extract(plan,'$.isTest'),0)=0")) seedExampleBids(id);
       // 실제 사업이 들어오면 가상 시연 매장은 공개 목록에서 뺀다(확정된 예치가 없을 때만)
