@@ -36,7 +36,8 @@ function PitchSheet({ v }) {
   const money = ir?.scenes.findIndex((s) => s.chapter === 'budget') ?? -1;
   if (!p || p.planVersion !== v.planVersion) {
     const alt = v.plan?.alternatives?.find((a) => a.id === v.demand?.alternativeId);
-    return alt ? <section className="pitch-sec"><span className="cap">사업계획의 검토안</span><h3>{clean(alt.name)}</h3>
+    return alt ? <section className="pitch-sec"><span className="cap">AI가 설계한 대표 사업안</span><h3>{clean(alt.name)}</h3>
+      {v.plan.recommendationReason && <p className="pt-line">{v.plan.recommendationReason}</p>}
       <DemandNumbers s={v.demand} /><PilotEvidence key={v.id + ':' + v.planVersion} v={v} /></section> : null;
   }
   const show = (cueId) => { const c = get().scenes?.cues?.[cueId]; if (c) player.showCue(c.cue); };
@@ -51,7 +52,7 @@ function PitchSheet({ v }) {
       <span className="cap">AI가 제안한 사업 후보</span>
       <h3>{p.headline}</h3>
       <p className="pt-line">{p.oneLine}</p>
-      {v.plan.recommendationReason && <div className="pt-counter"><h4>이 사업을 검토하는 이유</h4><p>{v.plan.recommendationReason}</p></div>}
+      {v.plan.recommendationReason && <div className="pt-counter"><h4>이 사업을 제안하는 이유</h4><p>{v.plan.recommendationReason}</p></div>}
       {v.demand && <div className="pitch-decision">
         <h4>하루 몇 건이 팔려야 할까</h4>
         <DemandNumbers s={v.demand} />
@@ -100,7 +101,9 @@ function Overview({ v }) {
       {act && <div className="price-card">
         <div className="pc-t"><b className="num"><CountMan v={act.target} /></b><span>모집 목표</span>{v.raised?.amount > 0 && <em>{Math.round((v.raised.amount / act.target) * 100)}% 모임</em>}</div>
         <div className="pc-lines"><div>설립비<b className="num">{manwon(act.setup)}</b></div><div>초기 운영자금<b className="num">{manwon(act.opex)}</b></div><div><ReserveHelp budget={act} /><b className="num">{manwon(act.reserve)}</b></div></div>
-        <button className="cta" disabled={!ir} onClick={() => player.openIr(0, 0)}><Icon n="play" s={15} fill />{v.status === 'shelved' ? '검증 미통과로 IR 보류' : ir ? `AI 설명 듣기${mins ? ` · 약 ${mins}분` : ''}` : 'IR 준비 중'}</button>
+        {!ir && v.status === 'shelved'
+          ? <button className="cta" onClick={() => set({ tab: 'invest' })}><Icon n="chevron" s={15} />투자 의향 남기기</button>
+          : <button className="cta" disabled={!ir} onClick={() => player.openIr(0, 0)}><Icon n="play" s={15} fill />{ir ? `AI 설명 듣기${mins ? ` · 약 ${mins}분` : ''}` : 'IR 준비 중'}</button>}
         <div className="pc-sub"><button onClick={() => set({ tab: 'qa' })}><Icon n="ask" s={14} />질문하기</button><button onClick={() => set({ tab: 'invest' })}><Icon n="wallet" s={14} />참여하기</button><button onClick={() => set({ stage: { type: 'slide', slide: get().scenes?.slides?.budget } })}><Icon n="list" s={14} />내역</button></div>
       </div>}
       <ReviewBanner v={v} />
@@ -181,7 +184,7 @@ function Analysis({ v }) {
         </div>
       </Sheet>
 
-      <section className="rv-sheet"><Sheet no="03" label="검증 AI의 반박" title={`“${clean(alt.name)}” 은 말이 되는가`}><ReviewDetail v={v} alt={alt} /><DemandEvidence key={v.id+alt.id} v={v} alt={alt} /></Sheet></section>
+      <section className="rv-sheet"><Sheet no="03" label="AI 리스크 분석" title={`“${clean(alt.name)}”의 수요와 리스크`}><ReviewDetail v={v} alt={alt} /><DemandEvidence key={v.id+alt.id} v={v} alt={alt} /></Sheet></section>
 
       <Sheet no="04" className="demand-calculator" label="수익 계산 — 가정을 바꿔 보기" right={changed && <button className="link" onClick={() => set((s) => ({ overrides: { ...s.overrides, [alt.id]: {} } }))}>계획값으로</button>}>
         <div className="sliders">{SLIDERS.map(([k, label, range, fmt]) => { const [mn, mx, st] = range(alt.assumptions); return (
@@ -323,14 +326,14 @@ function IrQa({ v }) {
   const mins = playbackMinutes(ir);
   return (
     <>
-      <Sheet no="01" label="공개 IR" title={ir ? ir.title : v.status === 'shelved' ? '검증 보류 — IR 없음' : 'IR 준비 중'} right={ir && <span className="mono src">v{ir.version} · 사업계획 v{ir.planVersion}</span>}>
+      <Sheet no="01" label="공개 IR" title={ir ? ir.title : 'IR 준비 중'} right={ir && <span className="mono src">v{ir.version} · 사업계획 v{ir.planVersion}</span>}>
         <NowBasis />
         {ir ? (
           <>
             <button className="btn accent wide xl" onClick={() => player.openIr(0, 0)}><Icon n="play" s={16} fill />AI 설명 듣기{mins && <em className="mono">약 {mins}분</em>}</button>
             <ol className="chapters">{ir.scenes.map((s, i) => <li key={s.id}><button onClick={() => player.openIr(i, 0)}><span className="mono">{String(s.no).padStart(2, '0')}</span>{s.title}<em className="mono">{s.beats.length}</em></button></li>)}</ol>
             {meta?.guides?.length > 0 && <details className="pt-more"><summary>의결·진행·환급 안내 영상</summary><div className="link-row">{meta.guides.map((g) => <a className="btn sm" key={g.id} href={g.url} target="_blank" rel="noreferrer">{g.title}</a>)}</div></details>}
-            {ir.verification && <div className={'verify ' + (ir.verification.passed ? 'ok' : 'warn')}><h5><Icon n={ir.verification.passed ? 'check' : 'warn'} s={14} />검증 AI 점검 {ir.verification.revised ? '· 지적 반영 후 재검증' : ''}</h5><p>{ir.verification.summary}</p>
+            {ir.verification && <div className={'verify ' + (ir.verification.passed ? 'ok' : 'warn')}><h5><Icon n={ir.verification.passed ? 'check' : 'warn'} s={14} />IR 사실 확인 {ir.verification.revised ? '· 수정 반영' : ''}</h5><p>{ir.verification.summary}</p>
               {ir.verification.issues.length > 0 && <ul>{ir.verification.issues.map((x, i) => <li key={i}><b>{x.severity === 'high' ? '중요' : '참고'}</b>{x.problem}</li>)}</ul>}</div>}
             <div className="link-row">
               <button className="btn sm" onClick={() => { set({ tab: 'analysis', selectedAltId: v.plan.recommendedId }); setTimeout(() => document.querySelector('.rv-sheet')?.scrollIntoView({ block: 'start' }), 50); }}><Icon n="chart" s={13} />결제 근거·손익분기</button>
@@ -340,7 +343,7 @@ function IrQa({ v }) {
             </div>
           </>
         ) : meta?.producing ? <p className="empty">AI가 IR 대본을 쓰고 검증하는 중입니다. ‘AI 업무’에서 진행 상황을 볼 수 있습니다.</p>
-          : <><p className="empty">{v.status === 'shelved' ? '검증 AI가 이 사업안의 고객·손익 근거가 부족하다고 반박해 IR을 만들지 않았습니다. ‘분석’ 탭에서 반박 내용을 볼 수 있습니다.' : meta?.withheld || '아직 IR이 없습니다.'}</p>{admin && <button className="btn wide" onClick={requestIr}><Icon n="spark" s={14} />AI에게 IR 작성 맡기기</button>}</>}
+          : <><p className="empty">{v.status === 'shelved' ? '이 투자 기회의 IR은 준비 중입니다. ‘개요’와 ‘분석’ 탭에서 사업계획과 AI 리스크 분석을 보고, ‘참여’ 탭에서 투자 의향을 남길 수 있습니다.' : meta?.withheld || '아직 IR이 없습니다.'}</p>{admin && <button className="btn wide" onClick={requestIr}><Icon n="spark" s={14} />AI에게 IR 작성 맡기기</button>}</>}
       </Sheet>
       <Sheet no="02" label="공개 질문" title={`질문과 답변 ${qa.filter((x) => x.status === 'answered').length}`}>
         <form className="ask" onSubmit={(e) => { e.preventDefault(); if (q.trim()) submit(q.trim()); }}>
@@ -369,8 +372,8 @@ function ListingCard() {
         <ListingInsight listingId={l.id} />
         <Sheet no="04" label="확보한 자료"><ul className="evidence">{l.evidence.map((e, i) => <li key={i}>{e.text}<small>{e.source} · 수집 {fmtDate(e.fetchedAt)}{e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">원문 보기</a></>}</small></li>)}</ul></Sheet>
         <Sheet no="05" label="AI 기획">{linked ? <>
-          <p className="prose">AI가 이 자리에서 <b>{linked.name}</b>을(를) 기획했습니다. {linked.status === 'shelved' ? '검증 AI가 사업 논리를 반박해 투자 모집은 보류했습니다.' : '공개 IR과 투자 모집이 열려 있습니다.'}</p>
-          <button className="btn wide" onClick={() => selectVenture(linked.id)}>AI 사업계획 보기</button></> :
+          <p className="prose">AI가 이 자리에서 <b>{linked.name}</b> 투자 기회를 만들었습니다. {linked.status === 'shelved' ? '지금은 투자 의향을 받고 있습니다.' : linked.status === 'funding' ? '예치 모집이 열려 있습니다.' : '공개 IR을 볼 수 있습니다.'}</p>
+          <button className="btn wide" onClick={() => selectVenture(linked.id)}>투자 기회 보기</button></> :
           <p className="prose">아직 AI가 이 후보지의 사업을 기획하지 않았습니다. 조사를 맡기면 상권 분석부터 사업 대안, 예산, 인테리어 가안까지 만듭니다.</p>}
           {admin && !linked && <button className="btn accent wide" onClick={async () => { try { await post('/api/ai/plan', { listingId: l.id }); toast('AI가 이 후보지의 사업을 기획하기 시작했습니다. 진행 상황은 화면 위쪽에 표시됩니다'); } catch (e) { toast(e.message, 'error'); } }}><Icon n="spark" s={14} />AI에게 이 후보지 기획 맡기기</button>}</Sheet>
       </div>
@@ -409,8 +412,8 @@ export default function VenturePanel() {
       <header className="panel-head">
         {tab === 'space' ? <button className="hero-x" onClick={clearSelection} aria-label="닫기"><Icon n="close" s={15} /></button> :
         <div className="hero" style={{ backgroundImage: `${v.active?.conceptId ? `url(/media/gen/${v.id}/space-concept-${v.active.conceptId}-iso.png), ` : ''}url(/media/gen/${v.id}/cue-site.png), linear-gradient(135deg, #F3F1EC 0%, #E4EAEC 100%)` }}>
-          <span className="hero-tag" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.plan?.review?.planVersion === v.planVersion && v.plan.review.overall === 'pass' ? (v.plan.review.volumeObservation ? ' · 기획안 심사 통과' : ' · 이전 심사 기록')
-            : v.plan?.review?.overall === 'revise' && v.status !== 'shelved' ? ' · 조건부 — 시범 판매 확인 후 모집' : ''}</span>
+          <span className="hero-tag" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.plan?.review?.planVersion === v.planVersion && v.plan.review.overall === 'pass' ? ' · AI 리스크 낮음'
+            : v.plan?.review?.overall === 'revise' && v.status !== 'shelved' ? ' · 시범 판매 후 예치 모집' : ''}</span>
           <button className="hero-x" onClick={clearSelection} title="닫기" aria-label="닫기"><Icon n="close" s={15} /></button>
           {hasPlan && <span className="hero-acts"><button onClick={() => set({ tab: 'space' })}><Icon n="layers" s={14} />전후 비교</button><button onClick={() => set({ stage: { type: 'space', mode: 'concept' } })}><Icon n="cube" s={14} />매장 3D</button>{(v.listing?.areaPhotos?.length || v.listing?.photos?.length) ? <button onClick={() => set({ stage: { type: 'photos' } })}><Icon n="camera" s={14} />사진</button> : null}</span>}
         </div>}

@@ -8,9 +8,10 @@ const error = (status, message) => Object.assign(new Error(message), { status })
 function currentPlan(id, expected) {
   const venture = ventureView(id, { light: true });
   const terms = venture && interestPlanKey(venture);
-  if (!terms || ['researching', 'shelved'].includes(venture.status)) throw error(404, '공개된 사업안이 없습니다.');
+  if (!terms || venture.status === 'researching') throw error(404, '공개된 사업안이 없습니다.');
   if (expected !== terms) throw error(409, '사업안이 변경되었습니다. 사업을 다시 열어 현재 조건을 확인해 주세요.');
-  const accepting = venture.status === 'ir_open' || (venture.status === 'funding' &&
+  // 의향 접수 중(shelved)·IR 공개 사업은 의향을 받고, 모집 중 사업은 마감 전까지 받는다
+  const accepting = ['ir_open', 'shelved'].includes(venture.status) || (venture.status === 'funding' &&
     (!venture.funding?.deadline || Date.parse(venture.funding.deadline) > Date.now()));
   return { terms, accepting };
 }

@@ -40,7 +40,7 @@ export default function (app) {
     let ir = getIr(req.params.id, req.query.version ? Number(req.query.version) : null);
     // 검증을 통과하지 못해 보류한 사업, 또는 그 뒤 고친 사업계획과 맞지 않는 예전 IR은 공개하지 않는다
     let withheld = null;
-    if (ir && v?.status === 'shelved') withheld = '사업 논리 검증을 통과하지 못해 IR을 공개하지 않습니다';
+    if (ir && v?.status === 'shelved') withheld = '이 투자 기회의 IR은 준비 중입니다';
     else if (ir && !req.query.version && ['researching', 'ir_open'].includes(v?.status) && ir.planVersion && ir.planVersion < v.planVersion) withheld = '사업계획이 바뀌어 IR을 다시 만들고 있습니다';
     if (withheld) ir = null;
     const sameVersion = (asset) => ir && asset?.irVersion === ir.version ? asset : null;

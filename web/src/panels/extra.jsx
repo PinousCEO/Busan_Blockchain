@@ -55,7 +55,7 @@ function Invest({ v }) {
   const replay=<EscrowDemo key={planKey} v={v} onClose={showLiveFunding}/>;
   if (!showFunding) return replay;
   const terms = interestPlanKey(v);
-  const interest = terms && !['researching','shelved'].includes(v.status) &&
+  const interest = terms && v.status !== 'researching' &&
     <InterestSection key={JSON.stringify([v.id, terms, member, v.status, v.funding?.deadline])} ventureId={v.id} terms={terms} member={member}/>;
   return <LiveFunding v={v} replay={replay} interest={interest}/>;
 }
@@ -143,8 +143,8 @@ function LiveFunding({ v, replay, interest }) {
           try { await act(() => post('/api/ventures/' + v.id + '/escrow', {}), '사업 금고를 확인했습니다'); await Promise.all([reload(),refreshReceipts(),refreshNetwork()]); }
           finally { setOpening(false); }
         }}>{opening ? '금고 확인 중…' : '사업 금고 개설'}</button>}
-        {!open && !f.rounds.length && <p className="note warn">{v.status === 'shelved' ? '검증 AI가 이 사업안의 근거가 부족하다고 판단해 투자 모집을 열지 않았습니다. 위 금액은 AI가 계산한 계획 예산입니다.'
-          : v.plan?.review?.overall === 'revise' ? '조건부 공개 사업입니다. 시범 판매·사전 예약으로 손익분기 결제 수를 확인한 뒤 예치 모집을 엽니다. 지금은 아래에서 투자 의향만 받습니다.' : '최소 참여금과 모집 기한이 아직 정해지지 않아 예치를 받지 않습니다. 정해지지 않은 조건을 확정된 것처럼 표시하지 않습니다.'}</p>}
+        {!open && !f.rounds.length && <p className="note warn">{v.status === 'shelved' ? '지금은 투자 의향을 받는 단계이며 예치 모집은 아직 열리지 않았습니다. 위 금액은 AI가 계산한 계획 예산입니다.'
+          : v.plan?.review?.overall === 'revise' ? '시범 판매·사전 예약으로 손익분기 결제 수를 확인한 뒤 예치 모집을 엽니다. 지금은 아래에서 투자 의향을 받습니다.' : '최소 참여금과 모집 기한이 아직 정해지지 않아 예치를 받지 않습니다. 정해지지 않은 조건을 확정된 것처럼 표시하지 않습니다.'}</p>}
         {me?.role === 'admin' && !f.rounds.length && <div className="admin-box"><b>운영자: 모집 조건 정하기</b><label>최소 참여금(원)<input value={terms.min} onChange={(e) => setTerms({ ...terms, min: e.target.value })} /></label><label>모집 기간(일)<input value={terms.days} onChange={(e) => setTerms({ ...terms, days: e.target.value })} /></label>
           <button className="btn sm" onClick={() => act(() => post(`/api/ventures/${v.id}/funding/open`, { minContribution: Number(terms.min), deadline: new Date(Date.now() + Number(terms.days) * 86400e3).toISOString() }), '모집을 열었습니다').then(reload)}>모집 개시</button></div>}
       </Sheet>

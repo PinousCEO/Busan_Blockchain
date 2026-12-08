@@ -69,7 +69,7 @@ export async function reviewAndRevise(ventureId, runId) {
   }
   const v = getVentureRaw(ventureId);
   const conditional = conditionalOpen(review, v.plan);
-  if (review.overall !== 'pass' && !conditional) { if (['researching', 'ir_open'].includes(v.status)) setStatus(ventureId, 'shelved', '사업 논리 검증을 통과하지 못해 보류'); }
+  if (review.overall !== 'pass' && !conditional) { if (['researching', 'ir_open'].includes(v.status)) setStatus(ventureId, 'shelved', 'AI 리스크 분석 결과 투자 의향 접수 단계로 공개'); }
   else if (v.status === 'shelved') setStatus(ventureId, 'researching', conditional ? '조건부 공개 — 시범 판매로 결제 규모를 확인한 뒤 개업' : '사업 논리 검증 통과');
   return review;
 }

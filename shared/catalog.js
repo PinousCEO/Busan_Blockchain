@@ -181,7 +181,7 @@ export const RENT_ASSUMPTION = {
 
 export const VENTURE_STATUS = {
   researching: { label: '조사 중', color: '#7A8794' },
-  shelved: { label: '보류 · 검증 미통과', color: '#8A6D3B' },
+  shelved: { label: '투자 의향 접수 중', color: '#3E7CB1' }, // 예치 모집 전: 사업계획·리스크 분석을 공개하고 의향만 받는다
   ir_open: { label: 'IR 공개', color: '#1F6FEB' },
   funding: { label: '모집 중', color: '#E4572E' },
   field_check: { label: '현장 확인', color: '#B7791F' },

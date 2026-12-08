@@ -40,8 +40,8 @@ function Regions() {
         <button className="link-back" onClick={() => { set({ district: null }); twinRef.current?.selectDistrict(null); twinRef.current?.flyHome(); }}><Icon n="back" s={14} />부산 전체</button>
         <h2 className="rail-title">{district}</h2>
         {st && <p className="rail-meta">등록 업소 {st.stores.toLocaleString()}곳 · 음식 {st.food.toLocaleString()} · 카페 {st.cafes.toLocaleString()}</p>}
-        <h4>사업 {vs.length}</h4>
-        {vs.length === 0 && <p className="empty">아직 이 지역에서 AI가 기획한 사업이 없습니다.</p>}
+        <h4>투자 기회 {vs.length}</h4>
+        {vs.length === 0 && <p className="empty">아직 이 지역의 투자 기회가 없습니다.</p>}
         <ul className="v-list">{vs.map((v, i) => <VentureCard key={v.id} v={v} on={v.id === ventureId} i={i} />)}</ul>
         <h4>AI가 찾은 후보 공간 {ls.length}{priced.length > 0 && <em className="cap-key"><i className="dot-l listed" />임대 조건 있음 {priced.length}</em>}</h4>
         <ul className="l-list">{ls.map((l, i) => (
@@ -61,7 +61,7 @@ function Regions() {
       <p className="rail-meta">등록 업소 {(city?.source?.rows || 0).toLocaleString()}곳 · {fmtDate(city?.source?.baseDate)} 기준</p>
       <div className="chips">
         <button className={'chip' + (view === 'districts' ? ' on' : '')} onClick={() => setView('districts')}>구·군</button>
-        <button className={'chip' + (view === 'ventures' ? ' on' : '')} onClick={() => setView('ventures')}>사업 {ventures.length}</button>
+        <button className={'chip' + (view === 'ventures' ? ' on' : '')} onClick={() => setView('ventures')}>투자 기회 {ventures.length}</button>
         <button className={'chip' + (view === 'listings' ? ' on' : '')} onClick={() => setView('listings')}>후보 공간 {free.length}</button>
       </div>
       {view === 'districts' && <ul className="d-list">{stats.map((d, i) => {
@@ -69,12 +69,12 @@ function Regions() {
         const n = mine.length, c = listings.filter((l) => l.sigungu === d.name).length;
         return (<li key={d.name} style={{ '--i': i }}><button onClick={() => selectDistrict(d.name)}>
           <b>{d.name}</b><span className="d-bar"><i style={{ '--w': `${(d.stores / maxStores) * 100}%` }} /></span><span className="d-n">{d.stores.toLocaleString()}</span>
-          {(n > 0 || c > 0) && <span className="d-tags">{n > 0 && <em className="has">AI 사업 {n}{open ? ` · 모집 ${open}` : ''}</em>}{c > 0 && <em>후보 공간 {c}</em>}</span>}
+          {(n > 0 || c > 0) && <span className="d-tags">{n > 0 && <em className="has">투자 기회 {n}{open ? ` · 공개 ${open}` : ''}</em>}{c > 0 && <em>후보 공간 {c}</em>}</span>}
         </button></li>);
       })}</ul>}
       {view === 'ventures' && <>
         <ul className="v-list">{pub.map((v, i) => <VentureCard key={v.id} v={v} i={i} />)}</ul>
-        {held.length > 0 && <><h4>검증을 통과하지 못해 보류한 사업 {held.length}</h4><ul className="v-list">{held.map((v, i) => <VentureCard key={v.id} v={v} i={i} />)}</ul></>}
+        {held.length > 0 && <><h4>투자 의향 접수 중 {held.length}</h4><ul className="v-list">{held.map((v, i) => <VentureCard key={v.id} v={v} i={i} />)}</ul></>}
       </>}
       {view === 'listings' && <ul className="l-list">{free.map((l, i) => (
         <li key={l.id} style={{ '--i': Math.min(i, 20) }}><button onClick={() => selectListing(l.id)}>

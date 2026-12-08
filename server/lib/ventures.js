@@ -8,7 +8,14 @@ import { assumptionsFor, interiorQuote, demandScenarios } from './planning.js';
 import { pilotSummary, recordPilotNotice } from './pilot.js';
 import { emit } from '../tasks.js';
 
-const row = (r) => r && ({ id: r.id, zoneId: r.zone_id, name: r.name, status: r.status, lat: r.lat, lng: r.lng, sigungu: r.sigungu,
+// 기획 AI가 사업명 끝에 붙인 진행 메모("(추천 보류)", "검토", "(재검토)")는 화면 이름에서 뺀다
+export const displayName = (name) => String(name || '')
+  .replace(/\s*\((?:추천\s*)?(?:보류|재검토|검토)[^)]*\)/g, '')
+  .replace(/\s*[—–-]\s*(?:추천\s*)?보류.*$/, '')
+  .replace(/\s*(?:업종\s*|활용\s*)?(?:재검토|검토)(?:\s*기록)?$/, '')
+  .replace(/(상가(?:\([^)]*\))?)$/, '$1 공동창업')
+  .trim();
+const row = (r) => r && ({ id: r.id, zoneId: r.zone_id, name: displayName(r.name), status: r.status, lat: r.lat, lng: r.lng, sigungu: r.sigungu,
   plan: P(r.plan), planVersion: r.plan_version, irVersion: r.ir_version, funding: P(r.funding, {}), chain: P(r.chain, null), createdAt: r.created_at, updatedAt: r.updated_at });
 
 export function getVentureRaw(id) { return row(q.get('SELECT * FROM ventures WHERE id=?', id)); }
@@ -19,6 +26,24 @@ export function calcAlternative(alt, listing, conceptId = null) {
   const { a, flags, rentNote } = assumptionsFor(listing, alt.typeId, alt.overrides || {});
   a.interiorMultiplier = mult;
   return { assumptions: a, flags, rentNote, conceptId: concept?.id || null, calc: compute(a) };
+}
+
+// 화면 문구: 의향 접수 단계 사업의 한 줄 소개·추천 이유에 기획 AI가 적은 진행 메모("추천은 보류합니다" 등)가 있으면
+// 사업안 목록으로 만든 중립 문구로 바꾼다. AI의 판단 근거는 리스크 분석(plan.review)에 그대로 남는다.
+const HOLD_WORDS = /보류|미통과|반려(?=했|됐|되|하|\s*판정|[.,)]|$)|추천하지\s*않|추천할\s*사업이\s*없|추천\s*없|검증을\s*통과/; // '반려동물·반려 간식'은 제외
+function publicWording(plan, status) {
+  const altName = (n) => String(n || '').replace(/\s*\([^)]*(?:보류|검증|검토|조사 기록)[^)]*\)/g, '').replace(/\s*[—–-]\s*[^—–-]*보류\S*\s*$/, '').trim();
+  // 한 줄 소개: '…보류합니다' 같은 진행 메모 문장·구절만 빼고 나머지 설명은 남긴다
+  const altLine = (t) => {
+    const parts = altName(t).split(/(?<=[.!?])\s+/).filter((s) => !/보류/.test(s));
+    return parts.join(' ').trim() || altName(t).replace(/[^.]*보류[^.]*\.?/g, '').trim();
+  };
+  const out = { ...plan, alternatives: plan.alternatives.map((a) => ({ ...a, name: altName(a.name), ...(a.tagline ? { tagline: altLine(a.tagline) } : {}) })) };
+  const names = out.alternatives.map((a) => a.name.replace(/\(가제\)/g, '').trim()).filter(Boolean);
+  if (HOLD_WORDS.test(plan.tagline || '')) out.tagline = `${names.join(' · ')} — AI가 이 자리에 맞춰 설계한 ${names.length}가지 사업안`;
+  if (status === 'shelved' || HOLD_WORDS.test(plan.recommendationReason || ''))
+    out.recommendationReason = `AI가 이 자리의 상권·임대 조건에 맞춰 ${names.length}가지 사업안(${names.join(', ')})을 설계했습니다. 사업안별 예산·손익과 리스크는 ‘분석’ 탭에서 비교할 수 있고, 지금은 투자 의향을 받고 있습니다.`;
+  return out;
 }
 
 // 화면·AI가 쓰는 완전한 사업 뷰
@@ -48,6 +73,7 @@ export function ventureView(id, { light = false } = {}) {
         ticket: proposed.assumptions.ticket, openDays: proposed.assumptions.openDays, breakEven: proposed.calc.bepDailyVisitors, scenarios: demandScenarios(proposed.assumptions) };
     }
   }
+  if (out.plan?.alternatives?.length) out.plan = publicWording(out.plan, out.status);
   if (!light && listing) out.population = dongPopulation(listing);
   const raised = q.get(`SELECT coalesce(sum(amount),0) s, count(DISTINCT member_id) n FROM deposits WHERE venture_id=? AND status='confirmed'`, id);
   out.raised = { amount: raised.s, members: raised.n };

@@ -117,7 +117,7 @@ export class Director {
   _zoomClass() { const z = this.map.getZoom(); const c = this.map.getContainer().classList; c.toggle('z-city', z < 12.4); c.toggle('z-zone', z >= 14.2); }
 
   setDistrictCounts(counts) {
-    this.markers.districts.forEach((m) => { const el = m.getElement(); const name = el.querySelector('b').textContent; const n = counts[name] || 0; el.querySelector('[data-count]').textContent = n ? `사업 ${n}` : ''; el.classList.toggle('has', !!n); });
+    this.markers.districts.forEach((m) => { const el = m.getElement(); const name = el.querySelector('b').textContent; const n = counts[name] || 0; el.querySelector('[data-count]').textContent = n ? `투자 ${n}` : ''; el.classList.toggle('has', !!n); });
   }
 
   selectDistrict(name) {
@@ -149,10 +149,10 @@ export class Director {
       const el = m.getElement();
       el.style.setProperty('--c', v.statusColor);
       el.classList.toggle('sel', v.id === selectedId);
-      // 보류 사업도 AI가 제안한 업종을 이름으로 보여 준다(지도에 '보류'만 가득하지 않게). 모집 사업은 모집 목표.
+      // 의향 접수 중인 투자 기회는 AI가 제안한 업종 이름, IR을 공개한 투자 기회는 모집 목표를 보여 준다
       const held = v.status === 'shelved';
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-      const label = held ? `${esc(v.idea || 'AI 사업안')}<em>검증 보류</em>` : `${v.target ? manwon(v.target) : esc(v.statusLabel)}${v.conditional ? '<em>조건부</em>' : ''}`;
+      const label = held ? esc(v.idea || '투자 기회') : `${v.target ? manwon(v.target) : esc(v.statusLabel)}${v.conditional ? '<em>모집 예정</em>' : ''}`;
       el.classList.toggle('held', held);
       el.title = `${v.name} · ${v.statusLabel}`;
       el.innerHTML = `<span class="pin"><i style="background:${v.statusColor}"></i>${label}</span>`;

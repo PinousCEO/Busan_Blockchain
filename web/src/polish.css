@@ -37,6 +37,8 @@
 .mk-venture .pin em { margin-left: 2px; padding: 2px 7px; border-radius: 999px; background: var(--bg2); color: var(--ink3); font-size: 11.5px; font-style: normal; font-weight: 600; }
 .mk-venture:not(.held) .pin em { background: #FFF1EC; color: var(--accent2); }
 .mk-venture.held .pin { color: var(--ink); font-weight: 600; }
+.mk-venture.held.sel .pin { color: #fff; }
+.mk-venture.held.sel .pin i { background: #fff !important; }
 .mk-venture.sel .pin em { background: rgba(255, 255, 255, 0.18); color: #fff; }
 /* 부산 전체 축척: 보류 사업은 작은 점으로(모집 사업만 금액을 띄운다). 구 축척: 이름만. 동네 축척: 이름 + 상태 */
 .z-city .mk-venture.held:not(.sel) .pin { width: 14px; height: 14px; padding: 0; gap: 0; justify-content: center; font-size: 0; border-radius: 50%; }
