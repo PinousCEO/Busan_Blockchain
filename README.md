@@ -1,4 +1,4 @@
-[![가치(Gachi) · AI가 동네 가게를 기획하고 주민이 함께 투자합니다](docs/visuals/gachi-cover.jpg)](https://gachi-busan.onrender.com/)
+[![가치 라이브 데모 화면 · 부산 3D 지도, 구·군별 투자 기회, AI 사업 소개](docs/visuals/gachi-live.jpg)](https://gachi-busan.onrender.com/)
 
 <p align="center"><strong><a href="https://gachi-busan.onrender.com/">부산 지도에서 가치 체험하기 ↗</a></strong>　 ·　 <a href="https://youtu.be/0j74GKF6MZU">제품 데모 ▶</a>　 ·　 <a href="https://youtu.be/OtlTO-ySmmI">팀 피칭 ▶</a></p>
 
