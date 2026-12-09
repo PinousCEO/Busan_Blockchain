@@ -1,4 +1,5 @@
 // 사업 패널의 2~4단계 탭: 참여(자금) · 커뮤니티(의결) · 진행(현장·공사·채용·광고) · 운영(회계·정산)
+import VaultProgram from './VaultProgram.jsx';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useStore, set, get, toast } from '../store.js';
 import { api, post } from '../api.js';
@@ -64,6 +65,8 @@ function InterestSection({ ventureId, terms, member }) {
   const [data, reload, error] = useData(path, ['interest', 'funding']);
   return <InvestmentInterest path={path} member={member} data={data} reload={reload} error={error}/>;
 }
+// 금액 입력: 숫자만 남기고 세 자리마다 쉼표를 넣는다
+const commas = (value) => { const digits = String(value).replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, ''); return digits ? Number(digits).toLocaleString('ko-KR') : ''; };
 function LiveFunding({ v, replay, interest }) {
   const me = useStore((s) => s.me);
   const [f, reload, fundingError] = useData(`/api/ventures/${v.id}/funding`, ['funding', 'gov']);
@@ -135,7 +138,7 @@ function LiveFunding({ v, replay, interest }) {
         <dl className="defs">
           <div><dt>개인 최소 참여금</dt><dd>{min ? manwon(min) : <b className="need">미정</b>}</dd></div>
           <div><dt>모집 기한</dt><dd>{f.round?.terms?.deadline ? fmtDate(f.round.terms.deadline) : f.terms?.deadline ? fmtDate(f.terms.deadline) : <b className="need">미정</b>}</dd></div>
-          <div><dt>모집 상태</dt><dd>{open ? ({ initial: '최초 모집 중', top_up: '변경된 목표의 부족분 모집 중', additional: `추가 모집 중 — ${f.round.terms.purpose || ''} (신규 참여 단가 ${f.round.terms.unitPrice})` })[f.round.kind] : f.rounds.length ? '모집 마감' : '모집 전'}</dd></div>
+          <div><dt>모집 상태</dt><dd>{open ? ({ initial: f.terms?.simulation ? '모의 예치 모집 중' : '최초 모집 중', top_up: '변경된 목표의 부족분 모집 중', additional: `추가 모집 중 — ${f.round.terms.purpose || ''} (신규 참여 단가 ${f.round.terms.unitPrice})` })[f.round.kind] : f.rounds.length ? '모집 마감' : '모집 전'}</dd></div>
           <div><dt>사업별 에스크로</dt><dd className="mono sm">{f.escrow?.initialized ? <>{f.escrow.vault.slice(0, 10)}…{f.escrow.vault.slice(-6)} · 온체인 잔액 <b>{f.vault?.toLocaleString('ko-KR')} KRWT</b></> : <span className="need">{f.chainError || '금고 개설 전'}</span>}</dd></div>
         </dl>
         {me?.role === 'admin' && open && !f.escrow?.initialized && <button className="btn sm" disabled={opening || network?.state === 'needs_sol'} onClick={async () => {
@@ -148,11 +151,11 @@ function LiveFunding({ v, replay, interest }) {
         {me?.role === 'admin' && !f.rounds.length && <div className="admin-box"><b>운영자: 모집 조건 정하기</b><label>최소 참여금(원)<input value={terms.min} onChange={(e) => setTerms({ ...terms, min: e.target.value })} /></label><label>모집 기간(일)<input value={terms.days} onChange={(e) => setTerms({ ...terms, days: e.target.value })} /></label>
           <button className="btn sm" onClick={() => act(() => post(`/api/ventures/${v.id}/funding/open`, { minContribution: Number(terms.min), deadline: new Date(Date.now() + Number(terms.days) * 86400e3).toISOString() }), '모집을 열었습니다').then(reload)}>모집 개시</button></div>}
       </Sheet>
-      <Sheet no="02" label="참여하기">
+      <Sheet no="02" label={f.terms?.simulation ? '모의 투자하기' : '참여하기'}>
         {!me ? <AuthBox /> : !me.wallet ? <WalletBox /> : (
           <><WalletBox network={network} onFunded={() => { refreshNetwork(); reload(); }} />
-            {open && <div className="deposit"><label>예치 금액(원)<input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={min ? `${min.toLocaleString('ko-KR')} 이상` : ''} /></label>
-              <div className="chip-row">{[min, 1_000_000, 5_000_000, f.remaining].filter((x, i, a) => x && a.indexOf(x) === i && x <= f.remaining).map((x) => <button key={x} className="chip" onClick={() => setAmount(String(x))}>{x === f.remaining ? '남은 금액 전부' : manwon(x)}</button>)}</div>
+            {open && <div className="deposit"><label>{f.terms?.simulation ? '모의 예치 금액 (테스트 KRWT)' : '예치 금액(원)'}<input inputMode="numeric" value={amount} onChange={(e) => setAmount(commas(e.target.value))} placeholder={min ? `${min.toLocaleString('ko-KR')} 이상` : ''} /></label>
+              <div className="chip-row">{[min, 1_000_000, 5_000_000, f.remaining].filter((x, i, a) => x && a.indexOf(x) === i && x <= f.remaining).map((x) => <button key={x} className="chip" onClick={() => setAmount(commas(x))}>{x === f.remaining ? '남은 금액 전부' : manwon(x)}</button>)}</div>
               {extraUnits > 0 && <p className="note">예치 후 내 예상 참여 비율 {pct(((f.mine?.units || 0) + extraUnits) / (totalUnits + extraUnits))} (현재 참여자 기준). 의결권은 회원당 한 표입니다.</p>}
               {externalWallet && <p className="note wallet-net"><Icon n="warn" s={13} />{wallet.walletName(me.wallet.kind)}의 네트워크를 <b>Solana Devnet</b>으로 바꾼 뒤 서명하세요. 메인넷 상태로 서명하면 지갑이 거래를 미리 실행하다 실패합니다.</p>}
               <button className="btn accent wide" disabled={!!step || !(extraUnits > 0) || network?.state === 'needs_sol'} onClick={deposit}>{step ? `${step} 중…` : '이 사업에 예치'}</button>
@@ -186,6 +189,7 @@ function LiveFunding({ v, replay, interest }) {
         <p className="note">AI의 설명만으로 돈을 보내지 않습니다. 승인 예산·승인된 수취인·현장 확인·의결·검수 조건이 모두 기록으로 확인된 지출만 집행됩니다.</p>
         {me?.role === 'admin' && <PayeeForm vid={v.id} />}</Sheet>}
       {replay}
+      <VaultProgram />
       {receiptError && <p role="alert">거래 목록을 불러오지 못했습니다. <button className="link" onClick={refreshReceipts}>다시 조회</button></p>}
       {tx && <Sheet label="이 사업의 Solana 거래 영수증">{tx.txs.length ? <ul className="rows txs">{tx.txs.slice(0, 30).map((t) => <li key={t.signature}>
         <St s={t.status === 'ledger_reset' ? '원장 초기화 전' : t.status} />
@@ -362,6 +366,7 @@ function Operations({ v }) {
   const [d, reload, loadError] = useData(`/api/ventures/${v.id}/operations`, ['ops', 'funding', 'gov']);
   const [range, setRange] = useState('daily'); const [lines, setLines] = useState({}); const [bill, setBill] = useState({ kind: 'utility' }); const [xf, setXf] = useState({});
   const pendingSale = useRef(null);
+  const [orderingSku, setOrderingSku] = useState(null);
   const [savingSale, setSavingSale] = useState(false);
   async function saveSales() {
     if (pendingSale.current?.busy) return;
@@ -401,7 +406,18 @@ function Operations({ v }) {
         <table className="acct"><thead><tr><th>기간</th><th>매출</th><th /><th>비용</th><th>손익</th></tr></thead><tbody>{rows.map((r) => <tr key={r.k}><td className="mono">{r.k}</td><td className="num">{manwon(r.revenue)}</td><td><i className="mini" style={{ '--w': `${(r.revenue / maxR) * 100}%` }} /></td><td className="num">{manwon(r.cost)}</td><td className={'num ' + (r.profit < 0 ? 'neg' : '')}>{manwon(r.profit)}</td></tr>)}</tbody></table>
         {d.daily[0] && <p className="note">최근 일자 비용 구성: 원가 {manwon(d.daily[0].cogs)} · 임대료 {manwon(d.daily[0].rent)} · 인건비 {manwon(d.daily[0].wage)} · 관리비 {manwon(d.daily[0].utility)} · 광고 {manwon(d.daily[0].ad)} · 기타 {manwon(d.daily[0].other)}</p>}
       </Sheet>
-      <Sheet no="04" label="상품별 판매와 재고"><table className="acct"><thead><tr><th>품목</th><th>판매</th><th>매출</th><th>재고</th></tr></thead><tbody>{d.inventory.map((i) => { const s = d.bySku.find((x) => x.sku === i.sku); return <tr key={i.sku} className={i.low ? 'low' : ''}><td>{i.name}</td><td className="num">{s?.qty || 0}</td><td className="num">{manwon(s?.amount || 0)}</td><td className="num">{i.qty}{i.low && <em> 부족</em>}</td></tr>; })}</tbody></table></Sheet>
+      <Sheet no="04" label="상품별 판매와 재고"><table className="acct"><thead><tr><th>품목</th><th>판매</th><th>매출</th><th>재고</th></tr></thead><tbody>{d.inventory.map((i) => { const s = d.bySku.find((x) => x.sku === i.sku); return <tr key={i.sku} className={i.low ? 'low' : ''}><td>{i.name}</td><td className="num">{s?.qty || 0}</td><td className="num">{manwon(s?.amount || 0)}</td><td className="num">{i.qty}{i.low && <em> 부족</em>}</td></tr>; })}</tbody></table>
+        {is('manager') && d.inventory.filter(i => i.low).map(i =>
+          <button key={i.sku} className="btn sm" disabled={i.orderPending || orderingSku !== null} onClick={async () => {
+            setOrderingSku(i.sku);
+            try {
+              await act(() => post(`/api/ventures/${v.id}/stock-orders`, { sku: i.sku, updatedAt: i.updated_at }), '발주를 등록했습니다');
+              await reload();
+            } finally { setOrderingSku(null); }
+          }}>
+            {i.name} {i.reorder_qty}개 {i.orderPending ? '발주됨' : orderingSku === i.sku ? '등록 중' : '발주'} · {(i.reorder_qty * i.unit_cost).toLocaleString()}원
+          </button>)}
+      </Sheet>
       <Sheet no="05" label="AI 일일 운영 보고">{d.reports.length === 0 && <p className="empty">아직 마감한 날이 없습니다.</p>}
         {d.reports.map((r) => <details key={r.date} className="day" open={r === d.reports[0]}><summary><b className="mono">{r.date}</b> {r.headline}</summary><dl className="defs"><div><dt>매출</dt><dd>{r.sales}</dd></div><div><dt>비용</dt><dd>{r.costs}</dd></div><div><dt>재고</dt><dd>{r.inventory}</dd></div><div><dt>직원·시설</dt><dd>{r.issues}</dd></div><div><dt>다음 할 일</dt><dd><ul className="feat">{(r.next || []).map((x) => <li key={x}>{x}</li>)}</ul></dd></div></dl></details>)}</Sheet>
       {is('manager') && <Sheet no="06" label="매니저 입력">

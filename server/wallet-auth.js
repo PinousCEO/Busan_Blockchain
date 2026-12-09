@@ -31,7 +31,7 @@ export function challenge({ address, kind, purpose }, origin, member = null) {
   const id = newId();
   const issued = Date.now();
   const expires = issued + ttl;
-  const action = memberId ? '부산 트윈 회원 계정에 지갑을 연결합니다. 회원 번호 ' + memberId : '부산 트윈에 로그인합니다.';
+  const action = memberId ? 'Gachi 회원 계정에 지갑을 연결합니다. 회원 번호 ' + memberId : 'Gachi에 로그인합니다.';
   const message = [new URL(origin).host + ' wants you to sign in with your Solana account:', address, '',
     action + ' 이 서명에는 수수료가 없습니다.', '', 'URI: ' + origin, 'Version: 1', 'Nonce: ' + id,
     'Issued At: ' + new Date(issued).toISOString(), 'Expiration Time: ' + new Date(expires).toISOString()].join('\n');

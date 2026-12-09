@@ -1,9 +1,47 @@
 /* 여백·정렬 정리(theme-air.css 다음에 읽는다) */
 
-/* 사업 탭: 탭이 넘치면 오른쪽을 흐리게 해 더 있다는 것을 보여 주고, 끝까지 넘기면 흐림을 없앤다 */
-.venture-panel .tabs { gap: 20px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
-.venture-panel .tabs[data-end='1'] { -webkit-mask-image: none; mask-image: none; }
+/* 사업 탭: 탭이 넘치면 양 끝을 흰색으로 덮어 더 있다는 것을 보여 준다.
+   (마스크를 쓰면 탭이 위에 붙어 있을 때 아래로 지나가는 본문이 흐린 자리로 비친다) */
+.venture-panel .tabs { gap: 20px; }
+.tabs-wrap { position: sticky; top: 0; z-index: 3; background: #fff; }
+.venture-panel .tabs-wrap .tabs { position: static; }
+.tabs-wrap::before, .tabs-wrap::after { content: ''; position: absolute; top: 0; bottom: 1px; z-index: 1; pointer-events: none; transition: opacity 0.2s; }
+.tabs-wrap::before { left: 0; width: 40px; background: linear-gradient(90deg, #fff 35%, rgba(255, 255, 255, 0)); opacity: 0; }
+.tabs-wrap::after { right: 0; width: 52px; background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff 80%); }
+.tabs-wrap[data-start='1']::before { opacity: 1; }
+.tabs-wrap[data-end='1']::after { opacity: 0; }
+@media (max-width: 900px) { .venture-panel .tabs { gap: 18px; } }
 .venture-panel .tabs button { font-size: 14px; }
+
+/* 사업 패널: 사진·제목까지 함께 스크롤하고 탭만 위에 붙인다(노트북 화면에서 본문이 좁아지지 않게) */
+.venture-panel { display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.venture-panel .panel-body { overflow: visible; }
+.venture-panel .pitch-sec, .venture-panel .sheet-sec, .venture-panel .rv-sheet { scroll-margin-top: 50px; }
+
+/* 개요 맨 위 IR 재생 버튼: 아래 카드와 같은 좌우 여백 */
+.venture-panel .panel-body > .btn.wide.xl { width: calc(100% - 48px); margin: 16px 24px 12px; border-radius: 12px; }
+@media (max-width: 900px) { .venture-panel .panel-body > .btn.wide.xl { width: calc(100% - 36px); margin: 14px 18px 10px; } }
+
+/* 어두운 카드 안의 흰 버튼: 글자가 흰색을 물려받아 안 보이던 것 */
+.pt-counter .btn, .rv-counter .btn { color: var(--ink); border-color: #fff; }
+.pt-counter .btn:hover:not(:disabled), .rv-counter .btn:hover:not(:disabled) { background: #F1F1F1; color: var(--ink); }
+
+/* '강조 해제' 칩이 로그인 창의 큰 보조 버튼(.ghost) 모양을 물려받던 것 */
+.chip.ghost { width: auto; height: 36px; padding: 0 16px; border: 1px dashed var(--hair); border-radius: 18px; font-size: 13.5px; font-weight: 500; text-align: left; }
+
+/* 숫자 요약 칸: 제목이 두 줄이어도 숫자의 밑줄을 맞춘다 */
+.kpi-row div { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+.kpi-row span { line-height: 1.35; word-break: keep-all; }
+.kpi-row b { line-height: 1.15; }
+
+/* 구역 머리말: 제목과 출처를 한 줄에 억지로 넣지 않는다 */
+.sheet-sec > header { flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.sheet-sec > header .cap { white-space: nowrap; }
+.sheet-sec > header .src { flex: 0 1 auto; margin-left: auto; text-align: left; line-height: 1.45; }
+
+/* 좁은 패널에서는 '확인한 사실 / AI의 가설', '장점 / 불리한 조건'을 위아래로 놓는다 */
+.venture-panel .two { grid-template-columns: 1fr; }
+.venture-panel .two > div + div { margin-top: 6px; }
 
 /* 인테리어 가안 카드 */
 .concepts { gap: 14px; }
@@ -40,13 +78,69 @@
 .mk-venture.held.sel .pin { color: #fff; }
 .mk-venture.held.sel .pin i { background: #fff !important; }
 .mk-venture.sel .pin em { background: rgba(255, 255, 255, 0.18); color: #fff; }
-/* 부산 전체 축척: 보류 사업은 작은 점으로(모집 사업만 금액을 띄운다). 구 축척: 이름만. 동네 축척: 이름 + 상태 */
-.z-city .mk-venture.held:not(.sel) .pin { width: 14px; height: 14px; padding: 0; gap: 0; justify-content: center; font-size: 0; border-radius: 50%; }
-.z-city .mk-venture.held:not(.sel) .pin em { display: none; }
-.z-city .mk-venture.held:not(.sel) .pin i { width: 6px; height: 6px; }
+/* 부산 전체 축척: 투자 기회 38곳의 금액표가 서로 덮지 않게 점으로 줄이고(구·군 이름표가 건수를 보여 준다),
+   마우스를 올리거나 구·군으로 들어가면 금액이 나온다. 구 축척: 금액. 동네 축척: 금액 + 상태 */
+.z-city .mk-venture:not(.sel):not(.focus) .pin { width: 16px; height: 16px; padding: 0; gap: 0; justify-content: center; font-size: 0; border-radius: 50%; transform: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.04); }
+.z-city .mk-venture:not(.sel):not(.focus) .pin em { display: none; }
+.z-city .mk-venture:not(.sel):not(.focus) .pin i { width: 8px; height: 8px; }
+.z-city .mk-venture:not(.sel):not(.focus) { z-index: 3 !important; }
+.z-city .mk-venture:not(.sel):not(.focus):hover { z-index: 30 !important; }
+.z-city .mk-venture:not(.sel):not(.focus):hover .pin { width: auto; height: 32px; padding: 0 13px; gap: 7px; font-size: 14px; border-radius: 16px; transform: scale(1.04); }
+.z-city .mk-district.has { z-index: 6; }
 .map:not(.z-zone) .mk-venture.held:not(.sel) .pin em { display: none; }
 .mk-venture.held:not(.sel) { z-index: 3; }
 
 /* 버튼 줄: 카드 안 버튼들의 높이와 간격을 맞춘다 */
 .sheet-sec .link-row { margin-top: 14px; gap: 8px; }
 .sheet-sec .link-row .btn.sm { height: 36px; padding: 0 12px; gap: 6px; border-radius: 9px; }
+
+/* 매장 3D·전후 비교 창: 뒤에 있는 지역 목록과 사업 패널의 가장자리가 창 옆으로 삐져나와 보이지 않게 뒤를 어둡게 덮는다 */
+.app:not(.ir-on):not(.render) .stage.st-space::before { content: ''; position: fixed; inset: 0; z-index: -1; background: rgba(24, 28, 32, 0.42); pointer-events: auto; animation: scrimIn 0.25s ease both; }
+@keyframes scrimIn { from { opacity: 0; } }
+
+/* 발표 중에는 좌표 표시줄을 숨긴다(슬라이드와 재생 막대 사이에서 매물 표시를 가렸다) */
+.ir-on .readout { display: none; }
+
+/* 참여 탭: 표 안의 상태 글자 크기를 옆 칸과 맞춘다 */
+.defs dd.mono.sm, .defs dd .need { font-size: 13.5px; }
+.defs dd.mono.sm .need { color: var(--warn); font-weight: 600; }
+
+/* 밑줄 글자 버튼: 휴대폰에서 누르기 쉬운 높이 */
+@media (max-width: 900px) {
+  :is(.decision-links, .rv-banner, .sheet-sec, .pitch-sec, .pitch-decision, .pt-proof) > .link { display: inline-flex; align-items: center; min-height: 34px; }
+  .link-back { min-height: 36px; }
+  .sl-kpis b { font-size: 16px; white-space: nowrap; }
+  .sl-kpis span { word-break: keep-all; }
+  .sl-kpis div { padding: 10px; }
+}
+
+/* 참여 탭의 금고 안내 카드: 다른 카드와 같은 좌우 여백 */
+.ed-entry { margin: 16px 24px 8px; }
+@media (max-width: 900px) { .ed-entry { margin: 14px 18px 8px; } }
+
+/* 지갑 안내 문구: 주변 본문과 같은 크기 */
+.hint { font-size: 13px; line-height: 1.55; color: var(--ink2); }
+
+/* 휴대폰: 자금 구성 막대의 금액이 칸 경계에 붙지 않게 */
+@media (max-width: 480px) { .panel .budget-breakdown .seg b { font-size: 14px; letter-spacing: -0.03em; } .panel .budget-breakdown .seg { padding-inline: 8px; } }
+
+/* 사업 패널 첫 화면: 창이 낮아도 투자 요약 카드와 IR·투자 버튼이 패널 아래 끝에 걸리지 않게 대표 그림 높이를 줄인다 */
+@media (min-width: 901px) and (max-height: 880px) { .venture-panel .hero { height: 128px; margin-bottom: 16px; } .venture-panel .isum { margin-top: 14px; } }
+@media (min-width: 901px) and (max-height: 760px) { .venture-panel .hero { height: 96px; margin-bottom: 14px; } .venture-panel .isum { margin-top: 12px; } .venture-panel .isum-cta { margin-top: 16px; } }
+/* 휴대폰: 첫 화면에서 IR·투자 버튼이 화면 아래로 밀리지 않게 대표 그림을 줄이고 버튼을 숫자 위로 올린다 */
+@media (max-width: 900px) {
+  .venture-panel .hero { height: 104px; margin-bottom: 12px; }
+  .venture-panel .isum { display: flex; flex-direction: column; }
+  .venture-panel .isum-cta { order: 1; margin-top: 4px; } .venture-panel .isum-nums { order: 2; margin-top: 16px; } .venture-panel .isum-more { order: 3; }
+}
+
+/* 한쪽에만 색 선을 그은 카드·목록은 쓰지 않는다(사용자 지시, 2026-12-09). 상태는 꼬리표와 글자색으로만 구분한다 */
+.spends > li, .spends > li.confirmed, .spends > li.conditions_pending { border: 1px solid var(--hair); box-shadow: none; }
+.exec { border-left: 0; border-radius: 10px; padding: 9px 12px; }
+.phases > li { border-left: 0; padding-left: 0; margin-left: 0; border-bottom: 1px solid var(--hair2); }
+.phases > li:last-child { border-bottom: 0; }
+.status-list > div { border-left: 0; border-radius: 8px; }
+.qa-ev li, .sl-site .ev li { border-left: 0; padding-left: 0; }
+.rv-banner, .rv-overall { border-left-width: 1px; }
+.mcp-chain li { border-left: 0; padding-left: 0; }
+.bid-new { border-left: 0; padding-left: 0 !important; }

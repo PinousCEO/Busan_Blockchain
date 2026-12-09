@@ -31,6 +31,7 @@ function VoiceMenu() {
 export default function PlayerBar() {
   const p = useStore((s) => s.player);
   const ir = useStore((s) => s.ir);
+  const simulationOpen = useStore(s => s.venture?.funding?.simulation && s.venture.status === 'funding');
   const [menu, setMenu] = useState(false);
   const [q, setQ] = useState('');
   const [asking, setAsking] = useState(false);
@@ -80,6 +81,7 @@ export default function PlayerBar() {
         <Icon n="ask" s={15} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="발표 중 궁금한 점을 바로 물어보세요 — 질문과 답변은 이 사업의 공개 기록으로 남습니다" maxLength={300} />
         <button className="btn" disabled={asking || !q.trim()}>{asking ? '보내는 중' : '질문'}</button>
+        {simulationOpen && p.scene === ir.scenes.length - 1 && <button type="button" className="btn accent" onClick={() => { player.closeIr(); set({ tab: 'invest' }); }}>모의 투자하기</button>}
       </form>
     </div>
   );

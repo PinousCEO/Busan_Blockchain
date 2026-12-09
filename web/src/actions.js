@@ -26,22 +26,28 @@ export async function loadVenture(id,onPrimaryReady) {
   if (get().ventureId !== id) return null;
   set({ venture });
   onPrimaryReady?.();
-  const [irRes, qa, scenes] = await Promise.all([api('/api/ventures/'+id+'/ir'),api('/api/ventures/'+id+'/qa'),
-    venture.plan?.alternatives ? api('/api/ventures/'+id+'/scenes').catch(()=>null) : null]);
+  await Promise.all([
+    api('/api/ventures/'+id+'/ir').then(irMeta => {
+      if (get().ventureId === id) set({ ir: irMeta.ir, irMeta });
+    }),
+    api('/api/ventures/'+id+'/qa').then(qa => { if (get().ventureId === id) set({ qa }); }),
+    venture.plan?.alternatives && api('/api/ventures/'+id+'/scenes').catch(()=>null).then(scenes => {
+      if (get().ventureId === id) set({ scenes });
+    }),
+  ]);
   if (get().ventureId !== id) return null;
-  set({ ir: irRes.ir, irMeta: irRes, qa, scenes });
   return venture;
 }
 
 export async function selectVenture(id, { fly = true, tab, alternativeId = null, conceptId = null, spaceComparison = false, photoUrl = null, onPrimaryReady } = {}) {
   if (get().player.open || get().player.answer || get().answerCard) closeIr();
-  set({ ventureId: id, listingId: null, venture: null, zone: null, ir: null, qa: [], scenes: null, hud: null, stage: null, overrides: {}, selectedAltId: alternativeId, selectedConceptId: conceptId, tab: tab || 'overview' });
+  set({ ventureId: id, listingId: null, venture: null, zone: null, ir: null, irMeta: null, qa: [], scenes: null, hud: null, stage: null, overrides: {}, selectedAltId: alternativeId, selectedConceptId: conceptId, tab: tab || 'overview' });
   const v = await loadVenture(id,onPrimaryReady);
   if (!v) return;
   set({ district: v.sigungu });
   if (spaceComparison && v.plan?.alternatives?.length) set({ stage: { type:'space', mode:'concept', altId:alternativeId, conceptId, photoUrl } });
   const site = { ...v.listing, sigungu: v.sigungu };
-  if (fly) twinRef.current?.flySite(site, { zoom: 16.4 });
+  if (fly && !get().player.open) twinRef.current?.flySite(site, { zoom: 16.4 });
   try {
     const zone = await loadZone(v.lat, v.lng);
     if (get().ventureId !== id) return;

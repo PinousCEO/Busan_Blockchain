@@ -122,6 +122,7 @@ export class Director {
 
   selectDistrict(name) {
     for (const f of Object.values(this.districtIndex || {})) this.map.setFeatureState({ source: 'districts', id: f.id }, { sel: f.properties.name === name });
+    this.district = name || null; this._markDistrict();
     const f = name && this.districtIndex?.[name];
     if (!f) return;
     const b = new maplibregl.LngLatBounds();
@@ -149,6 +150,7 @@ export class Director {
       const el = m.getElement();
       el.style.setProperty('--c', v.statusColor);
       el.classList.toggle('sel', v.id === selectedId);
+      el.dataset.g = v.sigungu || '';
       // 의향 접수 중인 투자 기회는 AI가 제안한 업종 이름, IR을 공개한 투자 기회는 모집 목표를 보여 준다
       const held = v.status === 'shelved';
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -158,9 +160,13 @@ export class Director {
       el.innerHTML = `<span class="pin"><i style="background:${v.statusColor}"></i>${label}</span>`;
     }
     for (const [id, m] of this.markers.ventures) if (!seen.has(id)) { m.remove(); this.markers.ventures.delete(id); }
+    this._markDistrict();
     this._layoutVentures();
     if (!this._ventureLayoutOn) { this._ventureLayoutOn = true; this.map.on('move', () => { if (this._vlRaf) return; this._vlRaf = requestAnimationFrame(() => { this._vlRaf = 0; this._layoutVentures(); }); }); }
   }
+
+  // 고른 구·군의 사업은 부산 전체 축척에서도 금액표를 보여 준다(다른 구·군은 점으로 둔다)
+  _markDistrict() { for (const m of this.markers.ventures.values()) { const el = m.getElement(); el.classList.toggle('focus', !!this.district && el.dataset.g === this.district); } }
 
   // 가까이 있는 사업 깃발이 서로 가리지 않게 기둥 높이를 단계별로 올린다
   _layoutVentures() {

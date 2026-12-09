@@ -1,0 +1,21 @@
+/* 참여 탭: 온체인 금고 프로그램 */
+.vp-rules { list-style: none; margin: 4px 0 14px; padding: 0; display: grid; gap: 8px; }
+.vp-rules li { display: grid; grid-template-columns: 38px 1fr; gap: 12px; align-items: start; padding: 14px 16px; border-radius: 14px; background: var(--bg2); }
+.vp-rules li > span { width: 38px; height: 38px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; }
+.vp-rules b { display: block; font-size: 14.5px; font-weight: 700; letter-spacing: -0.02em; }
+.vp-rules p { margin: 3px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink2); word-break: keep-all; }
+.vp-ids dd a { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
+.vp-ids dd small { display: block; margin-top: 2px; font-size: 12px; color: var(--ink2); line-height: 1.5; }
+.vp-run { margin-top: 14px; border: 1px solid var(--hair); border-radius: 14px; overflow: hidden; }
+.vp-run summary { padding: 13px 16px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; list-style-position: inside; }
+.vp-run[open] summary { border-bottom: 1px solid var(--hair2); }
+.vp-run ol { list-style: none; margin: 0; padding: 4px 0; }
+.vp-run li { display: grid; grid-template-columns: 26px 1fr 30px; gap: 8px; align-items: start; padding: 9px 12px 9px 16px; font-size: 13px; line-height: 1.5; }
+.vp-run li + li { border-top: 1px solid #F3F3F3; }
+.vp-n { font-size: 11.5px; font-weight: 700; color: var(--ink3); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.vp-run li b { font-weight: 600; word-break: keep-all; }
+.vp-run li.ok b::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
+.vp-run li.no b::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--bad); vertical-align: 1px; }
+.vp-run li.pre b { color: var(--ink2); font-weight: 500; }
+.vp-run li em { display: block; margin-top: 2px; font-style: normal; font-size: 12.5px; color: var(--bad); font-weight: 600; }
+.vp-run li a { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: var(--ink2); } .vp-run li a:hover { background: var(--bg2); color: var(--ink); }

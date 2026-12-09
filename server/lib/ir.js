@@ -1,12 +1,14 @@
 // IR 구성(MCP6의 구현부): 사업 자료 → 브리프(사실·장면 큐·슬라이드) → 대본 저장·검증
 import { q, now, J, P } from '../db.js';
-import { ventureView } from './ventures.js';
+import { ventureView, getVentureRaw } from './ventures.js';
 import { zoneLayer, tradeArea, registrySource } from './commerce.js';
 import { selectStores, hoursSplit } from '../../shared/twin.js';
 import { archetype, GROUPS } from '../../shared/catalog.js';
 import { manwon, RESERVE_RATE } from '../../shared/model.js';
 import { GOVERNANCE_ITEMS, VOTE_RULE, PROCESS_STEPS, REFUND_RULES, IR_CHAPTERS } from '../../shared/policy.js';
 import { emit } from '../tasks.js';
+import { IR_FORBIDDEN } from '../ai/rules.js';
+import { marketFactsFor } from '../../shared/market-facts.js';
 
 const R = 300;
 const M = (n) => manwon(n);
@@ -30,7 +32,7 @@ export function buildSlides(v) {
       pitch: { type: 'pitch', title: 'AI의 추천', headline: v.plan.pitch.headline, oneLine: v.plan.pitch.oneLine, reasons: v.plan.pitch.reasons, target: c.target, condition: v.plan.pitch.condition },
       counter: { type: 'counter', title: '경쟁과 차별점', counter: v.plan.pitch.counter },
     } : {}),
-    alternatives: { type: 'compare', title: '사업별 고객과 장점', recommendedId: rec.id, reason: v.plan.recommendationReason,
+    alternatives: { type: 'compare', title: '사업안 비교', recommendedId: rec.id, reason: v.plan.recommendationReason,
       rows: alts.map((a) => ({ id: a.id, name: a.name, type: a.typeName, tagline: a.tagline, setup: a.calc.setup, opex: a.calc.opex, target: a.calc.target, revenue: a.calc.revenue, profit: a.calc.profit,
         bep: a.calc.bepDailyVisitors, visitors: a.assumptions.dailyVisitors, pros: a.pros.slice(0, 2) })) },
     budget: { type: 'budget', title: '필요 자금과 모집 목표', altName: rec.name, formula: '목표 모집액 = (예상 설립비 + 초기 운영자금) × 1.30',
@@ -117,6 +119,9 @@ export async function buildBrief(ventureId) {
         임대조건출처: a.flags.monthlyRent === 'assumed' ? '기획 가정(매물 자료 미확보)' : '매물 자료' },
       bep: { 손익분기하루결제건수: a.calc.bepDailyVisitors == null ? '도달 불가' : `${a.calc.bepDailyVisitors}건`, 회수기간: a.calc.paybackMonths ? `${a.calc.paybackMonths}개월` : '현재 가정으로는 흑자가 아님' } })),
     recommendation: { id: rec.id, name: rec.name, reason: v.plan.recommendationReason },
+    // 발표에서 근거로 말할 수 있는 것: 조회해서 확인한 사실과 출처가 있는 공식 통계(확인하지 못한 항목은 여기에 없다)
+    verified: alts.map((a) => ({ id: a.id, name: a.name, facts: (a.observedFacts || []).filter((f) => !IR_FORBIDDEN.test(f)) })),
+    marketFacts: alts.map((a) => ({ id: a.id, name: a.name, facts: marketFactsFor(a.typeId, { sigungu: l.sigungu, adong: l.adong }).map((m) => ({ say: m.say, source: m.source, url: m.url })) })).filter((x) => x.facts.length),
     demand: slides.decision,
     // 발표의 뼈대: 결론과 근거(이 순서로 말한다). 근거마다 보여 줄 화면(cue_id)이 정해져 있다.
     pitch: v.plan.pitch?.planVersion === v.planVersion ? { headline: v.plan.pitch.headline, oneLine: v.plan.pitch.oneLine, reasons: v.plan.pitch.reasons.map((r) => ({ no: r.no, title: r.title, claim: r.claim, evidence: r.evidence, strength: r.strength, cue_id: r.cueId })), counter: v.plan.pitch.counter, condition: v.plan.pitch.condition } : null,
@@ -157,7 +162,7 @@ export function validateScript(scenes, brief, cues) {
       const short = shortNames[i];
       const distinctive = short.length >= 2 && shortNames.filter((n) => n === short).length === 1;
       if (!spoken.includes(normalize(name)) && !(distinctive && spoken.includes(normalize(short)))) {
-        errors.push(`사업 대안 비교: ${name}의 이름과 고객에게 주는 장점을 설명하십시오`);
+        errors.push(`사업 대안 비교: ${name}의 이름과 이 자리에 제안하는 자료상의 근거를 설명하십시오`);
       }
     });
   }
@@ -177,7 +182,10 @@ export function validateScript(scenes, brief, cues) {
       if (b.text?.length > 170) errors.push(`${where}: 문장이 너무 김(${b.text.length}자, 170자 이하)`);
       for (const t of numTokens(b.text || '')) if (!allowed.has(t)) errors.push(`${where}: 자료에 없는 숫자 "${t}" — 브리프의 값만 쓰십시오`);
       if (/(이 근거[는도] 추정|현장에서 확인|현장 확인이 필요|현장 확인[을 ]*해야|근거는 [두세네] 가지입니다)/.test(b.text)) errors.push(`${where}: 조사 절차 대신 고객에게 달라지는 점을 말하십시오`);
-      if (s.chapter === 'alternatives' && /(고르지 않|선택하지 않|탈락|제외했|권하지 않)/.test(b.text)) errors.push(`${where}: 각 대안의 고객과 장점을 설명하십시오`);
+      const banned = IR_FORBIDDEN.exec(b.text || '');
+      if (banned) errors.push(`${where}: "${banned[0].trim()}" — 확인하지 못한 것이나 앞으로 할 조사를 말하지 말고, 자료로 확인한 결과(verified·marketFacts)만 발표문 말투로 말하십시오`);
+      if (s.chapter === 'alternatives' && /(고르지 않|선택하지 않|탈락|제외했|권하지 않)/.test(b.text)) errors.push(`${where}: 각 대안을 이 자리에 제안하는 근거를 설명하십시오`);
+      if (s.chapter === 'alternatives' && /(매력입니다|매력이|장점은|장점이 있|편합니다)/.test(b.text)) errors.push(`${where}: 꾸미는 말 대신 브리프의 숫자로 근거를 말하십시오`);
     });
   });
   return errors;
@@ -205,7 +213,14 @@ export function saveIr(ventureId, { title, scenes, model }, cues, slides, planVe
 export function getIr(ventureId, version = null) {
   const r = version ? q.get('SELECT * FROM ir_versions WHERE venture_id=? AND version=?', ventureId, version)
     : q.get('SELECT * FROM ir_versions WHERE venture_id=? ORDER BY version DESC LIMIT 1', ventureId);
-  return r ? P(r.script) : null;
+  if (!r) return null;
+  const ir = P(r.script);
+  const v = getVentureRaw(ventureId);
+  if (v?.funding?.simulation && ir.version === v.irVersion && ir.planVersion === v.planVersion && ir.slides?.funding) {
+    const {minContribution, deadline, feeRate} = v.funding;
+    ir.slides.funding = {...ir.slides.funding, title:'모의 투자 조건', minContribution, deadline, feeRate, note:'참여 탭에서 테스트 KRWT로 모의 예치할 수 있습니다.'};
+  }
+  return ir;
 }
 export function updateIr(ventureId, version, fn) {
   const ir = getIr(ventureId, version);

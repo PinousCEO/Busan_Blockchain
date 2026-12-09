@@ -1,0 +1,15 @@
+{
+ "devnet": {
+  "cluster": "devnet",
+  "programId": "9Jq8YuN7erUxvvpmSHNzNzesiHdWbxcn4BCNx7wFGEaZ",
+  "programData": "DSdxLSiwxHPZPGetAiEaV7LtmfWWj2znuZuEWAAAvN5D",
+  "explorer": "https://explorer.solana.com/address/9Jq8YuN7erUxvvpmSHNzNzesiHdWbxcn4BCNx7wFGEaZ?cluster=devnet",
+  "upgradeAuthority": "AZjtj8j2ivewjcGeqoLS9t8FoZqQMwGWVpKUpzecxPVm",
+  "deployedAt": "2026-12-08T10:39:42.534Z",
+  "signature": "51ykfP3Yvzj8Ce89PqfdsoSTk54L6w161J4gFhR6WisBJ4P9tszsH8N6fJHrbXdynjqB7bfvhUUUJ8k5aEc9mqAy",
+  "signatureExplorer": "https://explorer.solana.com/tx/51ykfP3Yvzj8Ce89PqfdsoSTk54L6w161J4gFhR6WisBJ4P9tszsH8N6fJHrbXdynjqB7bfvhUUUJ8k5aEc9mqAy?cluster=devnet",
+  "bytes": 46904,
+  "sha256": "0878d21485d4e7ee6040bcbf758d1a562dad72ec4259cbf3e173a20c5d58da29",
+  "firstDeployedAt": "2026-12-08T10:39:42.536Z"
+ }
+}

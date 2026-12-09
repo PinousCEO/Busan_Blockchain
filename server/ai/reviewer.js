@@ -21,6 +21,7 @@ const REVIEWER = `당신은 소액 참여자들의 돈을 지키는 쪽에 선 �
 - unsound: 핵심 고객군이 올 이유가 없다(논리가 틀렸다). 자료가 더 있어도 살아나지 않는다.
 - overall: 추천안이 sound이고 고객의 실제 구매 필요, 기존 대안 대비 확인된 공백, 손익분기를 감당할 결제 규모가 모두 뒷받침될 때만 pass. 핵심 고객군의 customer_checks와 dailyVisitors의 assumption_checks에 판단 근거를 남긴다. investment_evidence에 각 항목을 독립적으로 뒷받침하는 사실과 원자료를 기록한다. 유료 수요는 volume_sources에 등록된 해당 점포 POS 또는 담당자가 확인한 비교 매장의 거래 자료에서 observation_id를 고른다. 자료가 없으면 계획 가정과 실제 관측을 구분하고 보완할 자료를 명시한다. 시설 등록·세대 수·경쟁 업종 0건·시범 판매 계획만으로는 어느 항목도 충족하지 않는다. 결제 규모는 실제 관측이나 비교 가능한 거래 자료에서 기간·거리·전환 가정을 밝히고 계산한다. weak는 revise 또는 reject. 추천안보다 나은 대안이 있거나 가정을 고쳐야 하면 revise. 어느 대안도 이 자리에서 성립하지 않으면 reject.
 봐주지 않되, 트집을 잡지도 않습니다. 판정마다 이유를 그 고객의 입장에서 한두 문장으로 적습니다.
+[확인 결과로 남기기] 투자설명회는 이 심사에서 확인한 결과만 인용합니다. "확인이 필요하다"고만 적고 끝내지 말고, 도구와 웹 검색으로 확인할 수 있는 것은 직접 조회해 "무엇을 조회했더니 얼마였다"는 결과 문장으로 customer_checks의 reason과 external_findings에 남깁니다(예: "상가정보를 조회한 결과 반경 300m 안 같은 업종은 3곳, 가장 가까운 곳은 234m"). 공식 통계는 기관·연도·수치·URL을 함께 적습니다. 끝내 확인하지 못한 항목만 must_verify에 둡니다.
 ${HOUSE_RULES}`;
 
 export async function reviewPlan(ventureId, runId, round = 1) {

@@ -21,6 +21,7 @@ import { pilotOperations, publishResult, savePeriod } from '../lib/pilot-operati
 import { recordPosClosing } from '../lib/pilot-pos.js';
 import * as O from '../lib/operate.js';
 import * as chain from '../chain/solana.js';
+import { vaultProgramInfo } from '../chain/vault-program.js';
 import { ventureView, getVentureRaw } from '../lib/ventures.js';
 import { getListing, applyFieldData } from '../lib/listings.js';
 import { callTool } from '../mcp/registry.js';
@@ -62,7 +63,7 @@ export default function (app) {
 
   // ── 지갑 ── 지갑 소유 증명: 지갑으로 서명한 문구를 검증한 뒤 회원에 연결
   app.post('/api/wallets/link', wrap((req) => { const m = A.requireMember(req); const { address, signature, kind } = req.body || {};
-    const msg = new TextEncoder().encode(`부산 트윈 지갑 연결: ${m.id}`);
+    const msg = new TextEncoder().encode(`Gachi 지갑 연결: ${m.id}`);
     let ok = false; try { ok = nacl.sign.detached.verify(msg, Buffer.from(signature, 'base64'), bs58.decode(address)); } catch { ok = false; }
     if (!ok) throw E(400, '지갑 서명을 확인하지 못했습니다');
     return { wallets: A.linkWallet(m, address, kind || 'test') }; }));
@@ -82,6 +83,8 @@ export default function (app) {
     chainCache = { at: Date.now(), value };
     return value;
   }));
+  // 사업 금고 프로그램의 배포 주소와 Devnet 검증 기록(저장소에 함께 둔 파일)
+  app.get('/api/chain/program', wrap(() => vaultProgramInfo(config.solanaCluster)));
   app.get('/api/ventures/:id/escrow-demo', wrap((req) => ({ record: escrowDemo(need(ventureView(req.params.id))) })));
   const interest = '/api/ventures/:id/investment-interest';
   app.get(interest, wrap((req, res) => {
@@ -149,7 +152,7 @@ export default function (app) {
     F.approvePayee(req.params.id, { name, wallet, role: role || 'vendor' }, m.nickname);
     for (const code of ({ landlord: ['deposit'], media: ['ad'], supplier: ['restock', 'inventory', 'equipment', 'opening'], vendor: [] })[role] || []) q.run(`UPDATE spends SET payee_name=?, payee_wallet=? WHERE venture_id=? AND payee_wallet IS NULL AND budget_code=? AND status='conditions_pending'`, name, wallet, req.params.id, code);
     return { payees: F.payees(req.params.id) }; }));
-  app.post('/api/spends/:id/execute', wrap(async (req) => { const s = need(F.getSpend(req.params.id), '지출 없음'); A.requireRole(req, s.ventureId, ['manager']); const r = await F.executeSpend(req.params.id); O.receiveOrder(s.ventureId, s.id); return r; }));
+  app.post('/api/spends/:id/execute', wrap(async (req) => { const s = need(F.getSpend(req.params.id), '지출 없음'); A.requireRole(req, s.ventureId, ['manager']); return F.executeSpend(s.id); }));
   app.post('/api/ventures/:id/auto-execute', wrap(async (req) => { A.requireInsider(req, req.params.id); return { executed: await W.autoExecute(req.params.id) }; }));
   app.post('/api/consents/:changeId', wrap((req) => F.decideConsent(A.requireMember(req), req.params.changeId, req.body?.decision)));
   app.get('/api/server-wallet/:name', wrap((req) => { A.requireAdmin(req); return { address: chain.serverWallet(req.params.name.replace(/[^a-z0-9-]/gi, '')) }; }));
@@ -251,6 +254,7 @@ export default function (app) {
   app.get('/api/ventures/:id/opening-preview', wrap((req) => F.openingSettlement(req.params.id)));
   app.post('/api/ventures/:id/sales', wrap((req) => O.recordSales(A.requireRole(req, req.params.id, ['manager']), req.params.id, req.body || {})));
   app.post('/api/ventures/:id/revenue/:ledgerId/settle', wrap((req) => O.settleRevenue(A.requireRole(req, req.params.id, ['manager']), req.params.id, req.params.ledgerId)));
+  app.post('/api/ventures/:id/stock-orders', wrap(req => O.orderStock(A.requireRole(req, req.params.id, ['manager']), req.params.id, req.body || {})));
   app.post('/api/ventures/:id/bills', wrap((req) => O.recordBill(A.requireRole(req, req.params.id, ['manager']), req.params.id, req.body || {})));
   app.post('/api/ventures/:id/issues', wrap((req) => { const m = A.requireRole(req, req.params.id, ['manager', 'field']); return { id: W.addReport({ ventureId: req.params.id, kind: ['issue', 'staff', 'facility'].includes(req.body?.kind) ? req.body.kind : 'issue', author: m.nickname, authorRole: 'manager', body: String(req.body?.body || '').slice(0, 600) }) }; }));
   app.post('/api/ventures/:id/close-day', wrap((req) => { A.requireRole(req, req.params.id, ['manager']); return O.closeDay(req.params.id, req.body?.date); }));

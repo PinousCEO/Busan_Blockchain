@@ -39,10 +39,13 @@ function publicWording(plan, status) {
     return parts.join(' ').trim() || altName(t).replace(/[^.]*보류[^.]*\.?/g, '').trim();
   };
   const out = { ...plan, alternatives: plan.alternatives.map((a) => ({ ...a, name: altName(a.name), ...(a.tagline ? { tagline: altLine(a.tagline) } : {}) })) };
+  if (out.pitch?.headline?.includes('지금은 자금 모집 전 단계로, ')) {
+    out.pitch = { ...out.pitch, headline: out.pitch.headline.replace('지금은 자금 모집 전 단계로, ', '실제 개업 전에는 ') };
+  }
   const names = out.alternatives.map((a) => a.name.replace(/\(가제\)/g, '').trim()).filter(Boolean);
   if (HOLD_WORDS.test(plan.tagline || '')) out.tagline = `${names.join(' · ')} — AI가 이 자리에 맞춰 설계한 ${names.length}가지 사업안`;
   if (status === 'shelved' || HOLD_WORDS.test(plan.recommendationReason || ''))
-    out.recommendationReason = `AI가 이 자리의 상권·임대 조건에 맞춰 ${names.length}가지 사업안(${names.join(', ')})을 설계했습니다. 사업안별 예산·손익과 리스크는 ‘분석’ 탭에서 비교할 수 있고, 지금은 투자 의향을 받고 있습니다.`;
+    out.recommendationReason = `AI가 이 자리의 상권·임대 조건에 맞춰 ${names.length}가지 사업안(${names.join(', ')})을 설계했습니다. 사업안별 예산·손익과 리스크는 ‘분석’ 탭에서 비교할 수 있습니다.`;
   return out;
 }
 
@@ -52,7 +55,7 @@ export function ventureView(id, { light = false } = {}) {
   if (!v) return null;
   const listing = v.plan?.listingId ? getListing(v.plan.listingId) : null;
   const st = VENTURE_STATUS[v.status] || { label: v.status, color: '#888' };
-  const out = { ...v, statusLabel: st.label, statusColor: st.color, listing };
+  const out = { ...v, statusLabel: v.funding?.simulation && v.status === 'funding' ? '모의 투자 모집 중' : st.label, statusColor: st.color, listing };
   if (v.plan?.alternatives?.length) {
     out.plan = { ...v.plan, alternatives: v.plan.alternatives.map((alt) => {
       const base = calcAlternative(alt, listing);
@@ -84,11 +87,12 @@ export function ventureView(id, { light = false } = {}) {
 export function listVentures({ includeTest = false } = {}) {
   return q.all('SELECT id FROM ventures ORDER BY created_at').map((r) => ventureView(r.id, { light: true })).filter((v) => includeTest || !v.plan?.isTest).map((v) => ({
     isTest: !!v.plan?.isTest,
-    conditional: v.plan?.review?.overall === 'revise' && v.status !== 'shelved', // 조건부 공개(시범 판매로 결제 규모 확인 후 개업)
+    conditional: v.plan?.review?.overall === 'revise' && v.status === 'ir_open', // 조건부 공개(시범 판매로 결제 규모 확인 후 개업)
     idea: (v.plan?.alternatives?.find((a) => a.id === v.plan.recommendedId) || v.plan?.alternatives?.[0])?.typeName || null, // 지도 표시용 대표 업종
     id: v.id, name: v.name, status: v.status, statusLabel: v.statusLabel, statusColor: v.statusColor, lat: v.lat, lng: v.lng, sigungu: v.sigungu,
     adong: v.listing?.adong, address: v.listing?.address, listingId: v.listing?.id || null, planVersion: v.planVersion, irVersion: v.irVersion,
     recommended: v.plan?.alternatives?.find((a) => a.id === v.plan.recommendedId)?.name || null,
+    conceptId: v.active?.conceptId || null, // 목록·소개 화면에서 매장 가안 그림을 찾는 데 쓴다
     target: v.active?.target ?? null, raised: v.raised, qaCount: v.qaCount, tagline: v.plan?.tagline || null, createdAt: v.createdAt,
   }));
 }

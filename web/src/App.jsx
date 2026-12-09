@@ -12,6 +12,7 @@ import { dockedStage } from './ir/player.js';
 import { Icon } from './ui.jsx';
 import { refreshMe, AccountDock, AuthModal, GuideModal, MyPage, Logo } from './panels/account.jsx';
 import SearchBar from './panels/SearchBar.jsx';
+import { NEXT, HomeIntro } from './panels/next.jsx';
 const renderMode = new URLSearchParams(location.search).get('render');
 if (renderMode) window.__render = renderMode;
 const SpaceRender = lazy(()=>import('./render.jsx').then(m=>({default:m.SpaceRender})));
@@ -36,8 +37,8 @@ function dockedPadding() {
   const s = get();
   if (!dockedStage(s.stage, s.player.open)) return null;
   const css = getComputedStyle(document.documentElement), px = (name) => parseFloat(css.getPropertyValue(name)) || 0;
-  const card = Math.min(window.innerHeight * 0.5, 460), gap = px('--gap');
-  return { top: px('--top') + card + 36, bottom: 200, left: px('--rail') + gap * 2, right: s.ventureId || s.listingId ? px('--panel') + gap * 2 : gap };
+  const card = NEXT ? Math.min(window.innerHeight * 0.56, 560) : Math.min(window.innerHeight * 0.5, 460), gap = px('--gap');
+  return { top: px('--top') + card + 36, bottom: 200, left: NEXT ? gap : px('--rail') + gap * 2, right: s.ventureId || s.listingId ? px('--panel') + gap * 2 : gap };
 }
 const PanelError = () => <aside className="panel"><div className="pad"><p role="alert">이 화면을 표시하지 못했습니다. 다른 탭을 누르거나 처음 화면에서 다시 열어 주세요.</p>
   <button className="btn" onClick={goHome}>처음 화면으로</button></div></aside>;
@@ -186,10 +187,10 @@ export default function App() {
   }, [ready, mapReady, ventures, listings, ventureId]);
 
   return (
-    <div className={'app' + (playerOpen ? ' ir-on' : '') + (hasPanel ? ' has-panel' : '') + (stageOn ? ' stage-on' : '') + (renderMode ? ' render render-' + renderMode : '')}>
+    <div className={'app' + (playerOpen ? ' ir-on' : '') + (hasPanel ? ' has-panel' : '') + (stageOn ? ' stage-on' : '') + (renderMode ? ' render render-' + renderMode : '') + (NEXT ? ' design-next' : '')}>
       <div className="map" ref={mapEl} />
             <header className="topbar">
-        <button className="brand" title="처음 화면으로" onClick={goHome}><Logo s={26} /><b>부산 트윈</b></button>
+        <button className="brand" title="처음 화면으로" onClick={goHome}><Logo s={24} /><b>Gachi</b></button>
         <SearchBar />
         <AccountDock />
       </header>
@@ -198,6 +199,7 @@ export default function App() {
       <AuthModal />
       <GuideModal />
       <Guard resetKey={panelKey}><MyPage /></Guard>
+      {ready && <Guard resetKey={panelKey}><HomeIntro /></Guard>}
       <Hud />
       <StoreCard />
       <Guard resetKey={stageKey}><Stage /></Guard>

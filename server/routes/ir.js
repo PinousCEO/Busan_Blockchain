@@ -6,7 +6,8 @@ import { listQa, getQa, submitQuestion, sweepPendingQa } from '../ai/qa.js';
 import { briefFor } from '../mcp/ir-servers.js';
 import { aiStatus } from '../ai/provider.js';
 import { ttsStatus } from '../lib/tts.js';
-import { getVentureRaw } from '../lib/ventures.js';
+import { planPresentation } from '../lib/plan-ir.js';
+import { getVentureRaw, ventureView } from '../lib/ventures.js';
 import { kvGet, q } from '../db.js';
 import { commonScript, commonList } from '../lib/common.js';
 import { callTool } from '../mcp/registry.js';
@@ -43,9 +44,14 @@ export default function (app) {
     if (ir && v?.status === 'shelved') withheld = '이 투자 기회의 IR은 준비 중입니다';
     else if (ir && !req.query.version && ['researching', 'ir_open'].includes(v?.status) && ir.planVersion && ir.planVersion < v.planVersion) withheld = '사업계획이 바뀌어 IR을 다시 만들고 있습니다';
     if (withheld) ir = null;
+    if (!req.query.version && !ir && (v?.status === 'shelved' || (v?.funding?.simulation && !v.irVersion))) {
+      ir = planPresentation(ventureView(v.id));
+      if (ir) withheld = null;
+    }
     const sameVersion = (asset) => ir && asset?.irVersion === ir.version ? asset : null;
-    const deck = sameVersion(kvGet(`deck.${req.params.id}.v${ir?.version}`)) || sameVersion(kvGet(`deck.${req.params.id}`));
-    const video = sameVersion(ir?.media?.video) || sameVersion(kvGet(`irvideo.${req.params.id}`));
+    const deck = ir?.kind === 'plan' ? ir.deck : sameVersion(kvGet(`deck.${req.params.id}.v${ir?.version}`)) || sameVersion(kvGet(`deck.${req.params.id}`));
+    const planVideo = ir?.kind === 'plan' ? kvGet(`planvideo.${req.params.id}`) : null;
+    const video = ir?.kind === 'plan' ? (planVideo?.key === ir.key ? planVideo : null) : sameVersion(ir?.media?.video) || sameVersion(kvGet(`irvideo.${req.params.id}`));
     const guides = commonList().filter((g) => g.stored?.url).map((g) => ({ id: g.id, title: g.title, url: g.stored.url }));
     res.json({ ir, withheld, guides, versions: irVersions(req.params.id), tts: ttsStatus(), clips: kvGet(`clips.${req.params.id}`, []), deck, video, producing: running.has(req.params.id) });
   });

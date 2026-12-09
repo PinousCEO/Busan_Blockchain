@@ -31,7 +31,15 @@ JSON만: {"items":[{"sku":"A01","name":"품목명","price":7500,"unit_cost":3000
   for (const it of data.items || []) q.run('INSERT INTO inventory(id,venture_id,sku,name,unit_cost,price,qty,reorder_point,reorder_qty,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)', uid('i_'), ventureId, it.sku, it.name, Math.round(it.unit_cost), Math.round(it.price), Math.round(it.qty), Math.round(it.reorder_point), Math.round(it.reorder_qty), now());
   return inventory(ventureId);
 }
-export const inventory = (ventureId) => q.all('SELECT * FROM inventory WHERE venture_id=? ORDER BY sku', ventureId).map((i) => ({ ...i, low: i.qty <= i.reorder_point }));
+export function inventory(ventureId) {
+  const pending = q.all(`SELECT kv.value FROM spends s JOIN kv ON kv.key='reorder.' || s.id
+    LEFT JOIN proposals p ON p.id=s.proposal_id
+    WHERE s.venture_id=? AND s.budget_code='restock' AND s.status NOT IN ('confirmed','rejected','cancelled')
+      AND (p.status IS NULL OR p.status IN ('voting','passed'))`, ventureId);
+  const ordered = new Set(pending.flatMap(row => P(row.value, []).map(line => line.sku)));
+  return q.all('SELECT * FROM inventory WHERE venture_id=? ORDER BY sku', ventureId)
+    .map(i => ({ ...i, low: i.qty <= i.reorder_point, orderPending: ordered.has(i.sku) }));
+}
 
 export async function openForBusiness(ventureId, by) {
   const v = ventureView(ventureId);
@@ -114,6 +122,7 @@ export function recordBill(member, ventureId, { kind, memo, amount, payeeName, p
   const month = date.slice(0, 7);
   const used = -sum(`SELECT sum(amount) s FROM ledger WHERE venture_id=? AND kind=? AND substr(date,1,7)=? AND cash_status IN ('payable','settled')`, ventureId, kind === 'restock' ? 'cogs' : kind === 'other' ? 'other' : kind, month);
   const routine = used + amount <= monthly * 1.1; // 승인된 월 운영 범위(10% 여유)
+  if (kind === 'restock' && !routine) throw E(409, '승인된 월 재고 예산을 초과합니다');
   const lid = uid('l_');
   q.run('INSERT INTO ledger(id,venture_id,date,kind,category,memo,amount,cash_status,ref,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)', lid, ventureId, date, kind === 'restock' ? 'cogs' : kind === 'other' ? 'other' : kind, map[kind], memo, -Math.round(amount), 'payable', null, now());
   const s = F.createSpend({ ventureId, title: memo, budgetCode: map[kind], payeeName, payeeWallet, amount, needsVote: !routine, evidence: [{ text: routine ? `승인된 월 운영 범위 내 반복 지출(${month} 누계 ${manwon(used + amount)} / 월 기준 ${manwon(monthly)})` : `월 운영 범위 초과(${month} 누계 ${manwon(used + amount)} > 월 기준 ${manwon(monthly)}) — 의결 필요` }] });
@@ -170,29 +179,36 @@ export async function closeDay(ventureId, date = today()) {
     `오늘(${date}) 실적: ${JSON.stringify(d)}\n최근 7일: ${JSON.stringify(prev)}\n품목별 누적 판매·재고: ${JSON.stringify(acc.bySku)}\n재주문 기준 이하 품목: ${JSON.stringify(low.map((i) => ({ sku: i.sku, name: i.name, qty: i.qty, reorder_point: i.reorder_point })))}\n현금: ${JSON.stringify(acc.cash)}\n직원·시설 문제 보고: ${JSON.stringify(issues)}
 JSON만: {"headline":"한 줄 요약","sales":"매출 변화와 이유(자료로 알 수 있는 범위)","costs":"비용 변화와 이유","inventory":"재고 상황","issues":"직원·시설 문제(보고가 없으면 '보고된 문제 없음')","next":["다음에 할 일"]}`);
   q.run('INSERT OR REPLACE INTO daily_reports(venture_id,date,body,data,model,created_at) VALUES(?,?,?,?,?,?)', ventureId, date, J(data), J({ day: d, low: low.map((i) => i.sku), cash: acc.cash }), model, now());
-  let order = null;
-  if (low.length) order = await proposeReorder(ventureId, low);
+  const lines = low.map(i => ({ sku: i.sku, name: i.name, qty: i.reorder_qty, cost: i.reorder_qty * i.unit_cost }));
+  const order = lines.length ? { lines, total: lines.reduce((n, line) => n + line.cost, 0) } : null;
   G.post({ ventureId, authorName: 'AI', kind: 'report', body: `${date} 운영 보고: ${data.headline}` });
   emit('ops', { ventureId });
   return { date, report: data, order };
 }
 export const dailyReports = (ventureId) => q.all('SELECT * FROM daily_reports WHERE venture_id=? ORDER BY date DESC LIMIT 60', ventureId).map((r) => ({ date: r.date, ...P(r.body), data: P(r.data), model: r.model, createdAt: r.created_at }));
 
-const ROUTINE_ORDER_LIMIT = 1_000_000;
-async function proposeReorder(ventureId, low) {
-  const lines = low.map((i) => ({ sku: i.sku, name: i.name, qty: i.reorder_qty, cost: i.reorder_qty * i.unit_cost }));
-  const total = lines.reduce((s, x) => s + x.cost, 0);
-  const supplier = F.payees(ventureId).find((p) => p.role === 'supplier');
-  const routine = total <= ROUTINE_ORDER_LIMIT;
-  const s = F.createSpend({ ventureId, title: `재고 발주 ${lines.map((l) => `${l.name} ${l.qty}`).join(', ')}`.slice(0, 120), budgetCode: 'restock', payeeName: supplier?.name || '공급업체(승인 전)', payeeWallet: supplier?.wallet || null, amount: total, needsVote: !routine,
-    evidence: [{ text: `재주문 기준 이하 ${low.length}개 품목` }, { text: routine ? `1회 ${manwon(ROUTINE_ORDER_LIMIT)} 이하 — 미리 승인된 반복 발주 범위` : `1회 ${manwon(ROUTINE_ORDER_LIMIT)} 초과 — 의결 필요` }] });
-  kvSet(`reorder.${s.id}`, lines);
-  let proposalId = null;
-  if (!routine) { const p = G.createProposal({ ventureId, kind: 'spend', title: `재고 발주 승인 — ${manwon(total)}`, author: 'AI', body: lines.map((l) => `${l.name} ${l.qty}개 ${manwon(l.cost)}`).join('\n'), options: [{ id: 'yes', label: '발주 승인', cost: total, impact: '재고 보충' }, { id: 'no', label: '보류', cost: 0, impact: '품절 위험' }], meta: { spendId: s.id } }); F.linkSpendProposal(s.id, p.id); proposalId = p.id; }
-  else if (F.getSpend(s.id).executable) { await F.executeSpend(s.id); receiveOrder(ventureId, s.id); }
-  return { spendId: s.id, lines, total, routine, proposalId, status: F.getSpend(s.id).status };
+/** 매니저가 확인한 품목만 승인 예산 안에서 발주한다. */
+export function orderStock(member, ventureId, { sku, updatedAt }) {
+  return tx(() => {
+    const v = ventureView(ventureId);
+    if (v.status !== 'operating') throw E(409, '운영 중인 사업에서 발주할 수 있습니다');
+    const item = inventory(ventureId).find(i => i.sku === sku);
+    if (!item || !updatedAt || updatedAt !== item.updated_at || item.qty > item.reorder_point)
+      throw E(409, '현재 재고를 다시 확인하세요');
+    if (item.orderPending) throw E(409, '이미 발주한 품목입니다');
+    const qty = item.reorder_qty;
+    const amount = qty * item.unit_cost;
+    if (!Number.isSafeInteger(qty) || qty < 1 || !Number.isSafeInteger(amount) || amount < 1)
+      throw E(400, '품목의 발주 수량과 원가를 확인하세요');
+    const supplier = F.payees(ventureId).find(p => p.role === 'supplier' && p.wallet);
+    if (!supplier) throw E(409, '승인된 공급업체가 필요합니다');
+    const used = sum("SELECT sum(amount) s FROM spends WHERE venture_id=? AND budget_code='restock' AND status NOT IN ('rejected','cancelled')", ventureId);
+    if (used + amount > F.budgetOf(v).codes.restock) throw E(409, '남은 재고 예산을 초과합니다');
+    const bill = recordBill(member, ventureId, { kind: 'restock', memo: `${item.name} ${qty}개 발주`, amount, payeeName: supplier.name, payeeWallet: supplier.wallet });
+    kvSet(`reorder.${bill.spendId}`, [{ sku, qty }]);
+    return bill;
+  });
 }
-export function receiveOrder(ventureId, spendId) { const lines = kvGet(`reorder.${spendId}`); if (!lines || kvGet(`received.${spendId}`)) return false; for (const l of lines) q.run('UPDATE inventory SET qty=qty+?, updated_at=? WHERE venture_id=? AND sku=?', l.qty, now(), ventureId, l.sku); kvSet(`received.${spendId}`, now()); emit('ops', { ventureId }); return true; }
 
 // ── 추가 모집(운영 중) ──────────────────────────────────────────────────────
 export async function proposeExtraFunding(ventureId, { amount, purpose }) {

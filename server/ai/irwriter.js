@@ -1,7 +1,7 @@
 // IR 제작 파이프라인: 대본 작성(MCP6) → 검증 AI → 수정 → 나레이션(MCP7) → 슬라이드·영상(MCP8·10)
 import { runAgent } from './agent.js';
 import { ask } from './provider.js';
-import { HOUSE_RULES } from './rules.js';
+import { HOUSE_RULES, IR_VOICE } from './rules.js';
 import { ensureReviewed, conditionalOpen } from './reviewer.js';
 import { ensurePitch } from './pitch.js';
 import { startTask, finishTask, failTask, runTask } from '../tasks.js';
@@ -19,7 +19,8 @@ ${HOUSE_RULES}
 - 숫자는 브리프에 있는 값을 그대로 씁니다(예: "693곳", "1억 556만원"). 브리프에 없는 숫자는 쓰지 못합니다.
 - 화면에 숫자가 표시되는 cue를 고르면, 그 문장에서는 화면의 숫자(numbers_on_screen)와 같은 숫자를 말합니다.
 - 상권을 설명할 때는 지도 강조 cue, 돈을 설명할 때는 슬라이드 cue, 매장 모습을 설명할 때는 3D 매장 cue를 씁니다. 같은 cue를 세 번 넘게 연달아 쓰지 않습니다.
-- 사업이 잘될 것이라고 단정하지 않습니다. 불리한 조건과 확인하지 못한 것을 숨기지 않습니다.`;
+- 수익을 과장하거나 자료에 없는 숫자를 만들지 않습니다.
+${IR_VOICE}`;
 
 export async function verify(ventureId, runId) {
   const { brief } = await briefFor(ventureId);
@@ -28,7 +29,8 @@ export async function verify(ventureId, runId) {
   return runTask({ kind: 'verify', title: 'IR 검증 AI', purpose: '대본의 각 문장이 확보한 자료로 뒷받침되는지, 사실과 가설이 섞이지 않았는지 다른 AI 호출로 점검한다', parentId: runId, ventureId, inputs: { irVersion: ir.version, beats: beats.length } }, async () => {
     const res = await ask({
       system: `당신은 투자설명회 대본을 검증하는 독립 심사자입니다. 작성자와 다른 입장에서, 아래 [자료]만을 근거로 [대본]의 각 문장을 점검합니다.
-점검 항목: (1) 자료에 없는 수치·사실 (2) 가설을 사실처럼 말함 (3) 영업 기록을 유동인구처럼 말하는 등 서로 다른 정보의 혼동 (4) 확인하지 못한 공실·임대 조건을 확정처럼 말함 (5) 수익을 단정하거나 과장 (6) 화면(screen)과 문장이 맞지 않음 (7) alternatives 장이 각 사업의 고객 편의를 설명하는가 (8) 상호·지번이 같은 자료를 별도 지점으로 중복 집계하거나 미확인 영업 정보를 호재로 삼는가. 미확인 상태는 구체적인 조건부 표현으로 다룰 수 있습니다. 반복 안내를 추가하지 마십시오.
+점검 항목: (1) 자료에 없는 수치·사실 (2) 가설을 사실처럼 말함 (3) 영업 기록을 유동인구처럼 말하는 등 서로 다른 정보의 혼동 (4) 확인하지 못한 공실·임대 조건을 확정처럼 말함 (5) 수익을 단정하거나 과장 (6) 화면(screen)과 문장이 맞지 않음 (7) alternatives 장이 각 사업을 이 자리에 제안하는 근거를 자료의 숫자로 설명하는가 (8) 상호·지번이 같은 자료를 별도 지점으로 중복 집계하는가 (9) 말하기 원칙 위반: 확인하지 못한 것을 고백하거나("확인하지 못했습니다"), 앞으로 할 조사를 과제로 내밀거나("확인해야 합니다", "확인합니다"), 청중에게 질문을 던지거나, 억지 장점을 붙인 문장.
+(2)(4)(9)의 고치는 방법(fix)은 "미확인이라고 밝혀라"가 아니라 "그 문장을 빼고, 자료에서 확인한 사실(verified·marketFacts의 숫자)로 바꿔 말하라"입니다. 어떤 사실로 바꿀지 구체적으로 적습니다.${IR_VOICE}
 문제가 없으면 issues 를 빈 배열로 둡니다. 사소한 문체 지적은 하지 않습니다.
 JSON만 출력: {"issues":[{"beat_id":"b3","severity":"high|medium","problem":"무엇이 문제인지","fix":"어떻게 고칠지"}],"summary":"전체 평가 한두 문장"}`,
       prompt: `[자료]\n${JSON.stringify({ ...brief, cues: undefined })}\n\n[장면별 화면 표시 숫자 — 이것도 자료다]\n${JSON.stringify(brief.cues.filter((c) => Object.keys(c.numbers_on_screen || {}).length).map((c) => ({ screen: c.shows, numbers: c.numbers_on_screen })))}\n\n[대본]\n${JSON.stringify(beats)}`,
@@ -54,18 +56,18 @@ export async function produceIr(ventureId, { media = true } = {}) {
     const res = await runAgent({ system: SYSTEM, runId, ventureId, mcp: ['ir-studio'], effort: 'high', timeoutMs: 1200000,
       prompt: `venture_id="${ventureId}" 의 IR 대본을 만드십시오.
 1) ir-studio.get_ir_brief 로 자료와 장면 목록을 받습니다.
-2) 가게를 기획한 사람이 처음 만난 참여자 한 명에게 들려주는 자연스러운 한국어로 씁니다. 장 제목·자료 등급을 소리 내어 읽지 않습니다. 한 호흡에 한 생각, 한 장에 1~3개 beat. 같은 설명은 한 번만 합니다.
-   - recommend: 제안부터 말하고 손님이 쓰는 한 장면을 그립니다. 유료 수요 증거가 없으면 작은 시험에서 시작할 수 있습니다. slide_pitch로 엽니다.
-   - reasons: 구매할 이유를 연결합니다. 행정동 인구를 고객 수로 바꾸거나 "첫째", "이 근거는 추정입니다", "현장에서 확인합니다"를 읽지 않습니다. 숫자가 판단을 바꿀 때만 씁니다.
-   - alternatives: 추천안도 포함하여 브리프에 있는 각 사업의 이름을 말합니다. 누구의 어떤 번거로움을 줄이는지 각 안의 장점만 한 문장씩 소개합니다. slide_alternatives를 씁니다.
-   - counter: 추천안의 marketEvidence에서 확인한 점포와 실제 상품·서비스를 인용합니다. 다른 대안의 비교 점포나 상품이 확인되지 않은 등록 업소를 경쟁자로 소개하지 않습니다. 상품의 유사성과 실제 고객의 구매 행동을 구분합니다.
-   - space: 선택한 가안의 출입구·상품·주문 수령 등 손님 동선을 짧게 설명하고 고정된 space_ 가안을 보여줍니다. 실측되지 않은 설계는 가안이라고 소개합니다.
-   - budget: 설립비와 운영비, 손익분기와 결제 수에 따른 월손익을 비교합니다. 유료 주문 자료가 없다면 수요 가정과 실적의 차이를 한 번만 구체적으로 설명합니다.
+2) 투자설명회 발표문으로 씁니다(합니다체). 조사해서 확인한 결과를 말하고, 확인하지 못한 항목이나 앞으로 할 조사는 말하지 않습니다. 장 제목·자료 등급을 소리 내어 읽지 않습니다. 한 호흡에 한 생각, 한 장에 1~4개 beat. 같은 설명은 한 번만 합니다.
+   - recommend: 무엇을 어디에 제안하는지와 매물의 확인된 조건(층·면적·보증금·월세)을 말합니다. slide_pitch로 엽니다.
+   - reasons: "주변 자료를 조회한 결과입니다"처럼 시작해 verified의 숫자(세대 수, 시설 수와 거리)와 marketFacts의 공식 통계(기관·연도)로 이 자리를 고른 근거를 말합니다. 행정동 인구를 고객 수로 바꾸지 않습니다.
+   - alternatives: "이 자리에 N가지 사업을 제안합니다"로 시작해 추천안을 포함한 각 사업의 이름을 말합니다. 각 안을 왜 이 자리에 제안하는지 브리프의 observedFacts·whyHere에 있는 숫자(같은 업종 등록 수와 거리, 세대 수, 적합 지수 등)로 한두 문장씩 설명합니다. "매력", "장점은", "편합니다"처럼 꾸미는 말이나 손님의 행동을 상상해 묘사하는 문장, 브리프에 없는 통계·추세는 쓰지 않습니다. 마지막 beat에서 어느 안을 중심으로 설명하는지와 그 자료상의 이유를 말합니다. slide_alternatives를 씁니다.
+   - counter: "경쟁 점포를 조사했습니다"로 시작해 추천안의 marketEvidence와 등록 자료에서 확인한 점포·거리·상품·가격을 말하고, 이 사업이 무엇이 다른지 한 문장으로 말합니다. 다른 대안의 비교 점포를 섞지 않습니다.
+   - space: 선택한 가안의 배치(출입구·진열·주문 수령)와 인테리어 비용을 말하고 고정된 space_ 가안을 보여줍니다.
+   - budget: 설립비·운영자금·예비비와 모집 목표, 계획 기준 결제 수의 월 손익과 손익분기점을 계산 결과로 말합니다.
    - funding: 모집액과 회원 1인 1표 등 참여자가 돈을 맡기며 알아야 할 조건을 간결하게 말합니다.
-   - risks: 이 사업을 멈추는 구체적인 조건과 전액 환급 요건(미집행·구속력 있는 지급 의무 없음)을 말합니다. 공통 진행 절차와 조사 점검표는 이용 안내에서 볼 수 있습니다.
+   - risks: "참여자를 보호하는 조건입니다"로 시작해 계약·개업을 하지 않는 구체적인 조건과 전액 환급 요건(미집행·구속력 있는 지급 의무 없음)을 규칙으로 말합니다.
 3) ir-studio.save_ir_script 로 저장합니다. 검증 오류가 돌아오면 해당 문장을 고쳐 다시 저장합니다.
 ${conditional ? `[조건부 공개] 검증 AI는 이 사업을 '보완 필요'로 판단했습니다: ${review.summary}
-recommend 와 risks 에서 한 번씩, 이 자리의 결제 규모 근거가 아직 없어 시범 판매·사전 예약으로 손익분기 결제 수를 확인하기 전에는 개업 자금을 쓰지 않는다는 조건을 분명히 말합니다.
+risks 에서 한 번, 개업 전 시범 판매·사전 예약에서 정한 기준에 못 미치면 개업 자금을 쓰지 않고 환급한다는 조건을 참여자 보호 장치로 말합니다("근거가 없다"는 식으로 말하지 않습니다).
 ` : ''}마지막 응답은 저장한 IR 버전을 한 문장으로 알려 주십시오.` });
     let ir = IR.getIr(ventureId);
     if (!ir || ir.version <= before) throw new Error('AI가 IR 대본을 저장하지 못했습니다: ' + res.text.slice(0, 300));

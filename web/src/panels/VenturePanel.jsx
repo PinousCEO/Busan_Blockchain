@@ -17,6 +17,7 @@ import PhotoComparison from '../space/PhotoComparison.jsx';
 import PilotWorkspace from './PilotWorkspace.jsx';
 import ListingInsight from './ListingInsight.jsx';
 import { extraTabs } from './extra.jsx';
+import { NEXT, InvestSummary } from './next.jsx';
 
 const clean = (s) => (s || '').replace(/\(가제\)/g, '').trim();
 
@@ -97,13 +98,15 @@ function Overview({ v }) {
   const mins = playbackMinutes(ir);
   return (
     <>
+      {NEXT && <InvestSummary v={v} ir={ir} minutes={mins} />}
+      {!NEXT && ir && <button className="btn accent wide xl" onClick={() => player.openIr(0, 0)}><Icon n="play" s={16} fill />IR 발표 재생{mins && <em>약 {mins}분</em>}</button>}
       <PitchSheet v={v} />
-      {act && <div className="price-card">
+      {!NEXT && act && <div className="price-card">
         <div className="pc-t"><b className="num"><CountMan v={act.target} /></b><span>모집 목표</span>{v.raised?.amount > 0 && <em>{Math.round((v.raised.amount / act.target) * 100)}% 모임</em>}</div>
         <div className="pc-lines"><div>설립비<b className="num">{manwon(act.setup)}</b></div><div>초기 운영자금<b className="num">{manwon(act.opex)}</b></div><div><ReserveHelp budget={act} /><b className="num">{manwon(act.reserve)}</b></div></div>
-        {!ir && v.status === 'shelved'
+        {v.funding?.simulation && v.status === 'funding' ? <button className="cta" onClick={() => set({ tab: 'invest' })}><Icon n="wallet" s={15} />모의 투자하기</button> : v.status === 'shelved'
           ? <button className="cta" onClick={() => set({ tab: 'invest' })}><Icon n="chevron" s={15} />투자 의향 남기기</button>
-          : <button className="cta" disabled={!ir} onClick={() => player.openIr(0, 0)}><Icon n="play" s={15} fill />{ir ? `AI 설명 듣기${mins ? ` · 약 ${mins}분` : ''}` : 'IR 준비 중'}</button>}
+          : null}
         <div className="pc-sub"><button onClick={() => set({ tab: 'qa' })}><Icon n="ask" s={14} />질문하기</button><button onClick={() => set({ tab: 'invest' })}><Icon n="wallet" s={14} />참여하기</button><button onClick={() => set({ stage: { type: 'slide', slide: get().scenes?.slides?.budget } })}><Icon n="list" s={14} />내역</button></div>
       </div>}
       <ReviewBanner v={v} />
@@ -124,7 +127,7 @@ function Overview({ v }) {
       </Sheet>
       <Sheet no="04" label="아직 확인해야 할 사항"><ul className="todo">{v.plan.uncertainties.map((u, i) => <li key={i}>{u}</li>)}</ul></Sheet>
       <Sheet no="05" label="유휴 공간 활용이 지역에 주는 도움"><p className="prose">{v.plan.communityBenefit}</p></Sheet>
-      <p className="foot mono">사업계획 v{v.planVersion} · IR {ir ? `v${ir.version}` : '작성 전'} · 작성 {fmtDate(v.plan.savedAt)}</p>
+      <p className="foot mono">사업계획 v{v.planVersion} · IR {ir?.kind === 'plan' ? '사업계획 발표' : ir ? `v${ir.version}` : '—'} · 작성 {fmtDate(v.plan.savedAt)}</p>
     </>
   );
 }
@@ -326,11 +329,11 @@ function IrQa({ v }) {
   const mins = playbackMinutes(ir);
   return (
     <>
-      <Sheet no="01" label="공개 IR" title={ir ? ir.title : 'IR 준비 중'} right={ir && <span className="mono src">v{ir.version} · 사업계획 v{ir.planVersion}</span>}>
+      <Sheet no="01" label="공개 IR" title={ir ? ir.title : 'IR 준비 중'} right={ir && <span className="mono src">{ir.version && `v${ir.version} · `}사업계획 v{ir.planVersion}</span>}>
         <NowBasis />
         {ir ? (
           <>
-            <button className="btn accent wide xl" onClick={() => player.openIr(0, 0)}><Icon n="play" s={16} fill />AI 설명 듣기{mins && <em className="mono">약 {mins}분</em>}</button>
+            <button className="btn accent wide xl" onClick={() => player.openIr(0, 0)}><Icon n="play" s={16} fill />IR 발표 재생{mins && <em className="mono">약 {mins}분</em>}</button>
             <ol className="chapters">{ir.scenes.map((s, i) => <li key={s.id}><button onClick={() => player.openIr(i, 0)}><span className="mono">{String(s.no).padStart(2, '0')}</span>{s.title}<em className="mono">{s.beats.length}</em></button></li>)}</ol>
             {meta?.guides?.length > 0 && <details className="pt-more"><summary>의결·진행·환급 안내 영상</summary><div className="link-row">{meta.guides.map((g) => <a className="btn sm" key={g.id} href={g.url} target="_blank" rel="noreferrer">{g.title}</a>)}</div></details>}
             {ir.verification && <div className={'verify ' + (ir.verification.passed ? 'ok' : 'warn')}><h5><Icon n={ir.verification.passed ? 'check' : 'warn'} s={14} />IR 사실 확인 {ir.verification.revised ? '· 수정 반영' : ''}</h5><p>{ir.verification.summary}</p>
@@ -384,18 +387,18 @@ function ListingCard() {
 // 탭이 패널 폭보다 많을 때: 고른 탭을 가운데로 옮기고, 오른쪽에 더 있으면 흐리게 표시한다(polish.css)
 function PanelTabs({ tabs, tab }) {
   const nav = useRef(null);
-  const sync = () => { const n = nav.current; if (n) n.dataset.end = n.scrollLeft + n.clientWidth >= n.scrollWidth - 4 ? '1' : '0'; };
+  const sync = () => { const n = nav.current, w = n?.parentElement; if (!n) return; w.dataset.end = n.dataset.end = n.scrollLeft + n.clientWidth >= n.scrollWidth - 4 ? '1' : '0'; w.dataset.start = n.scrollLeft > 4 ? '1' : '0'; };
   useEffect(() => {
     const n = nav.current, b = n?.querySelector('button.on');
     if (n && b) n.scrollTo({ left: Math.max(0, b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2), behavior: 'smooth' });
     sync(); const t = setTimeout(sync, 400);
     return () => clearTimeout(t);
   }, [tab, tabs.length]);
-  return <nav className="tabs" ref={nav} onScroll={sync}>{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={(e) => {
+  return <div className="tabs-wrap"><nav className="tabs" ref={nav} onScroll={sync}>{tabs.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={(e) => {
     const panel = e.currentTarget.closest('aside');
     panel.scrollTop = Math.min(panel.scrollTop, panel.querySelector('header').offsetHeight);
     set({ tab: k });
-  }}>{l}</button>)}</nav>;
+  }}>{l}</button>)}</nav></div>;
 }
 
 export default function VenturePanel() {
@@ -413,7 +416,7 @@ export default function VenturePanel() {
         {tab === 'space' ? <button className="hero-x" onClick={clearSelection} aria-label="닫기"><Icon n="close" s={15} /></button> :
         <div className="hero" style={{ backgroundImage: `${v.active?.conceptId ? `url(/media/gen/${v.id}/space-concept-${v.active.conceptId}-iso.png), ` : ''}url(/media/gen/${v.id}/cue-site.png), linear-gradient(135deg, #F3F1EC 0%, #E4EAEC 100%)` }}>
           <span className="hero-tag" style={{ '--c': v.statusColor }}><i />{v.statusLabel}{v.plan?.review?.planVersion === v.planVersion && v.plan.review.overall === 'pass' ? ' · AI 리스크 낮음'
-            : v.plan?.review?.overall === 'revise' && v.status !== 'shelved' ? ' · 시범 판매 후 예치 모집' : ''}</span>
+            : v.plan?.review?.overall === 'revise' && v.status === 'ir_open' ? ' · 시범 판매 후 예치 모집' : ''}</span>
           <button className="hero-x" onClick={clearSelection} title="닫기" aria-label="닫기"><Icon n="close" s={15} /></button>
           {hasPlan && <span className="hero-acts"><button onClick={() => set({ tab: 'space' })}><Icon n="layers" s={14} />전후 비교</button><button onClick={() => set({ stage: { type: 'space', mode: 'concept' } })}><Icon n="cube" s={14} />매장 3D</button>{(v.listing?.areaPhotos?.length || v.listing?.photos?.length) ? <button onClick={() => set({ stage: { type: 'photos' } })}><Icon n="camera" s={14} />사진</button> : null}</span>}
         </div>}

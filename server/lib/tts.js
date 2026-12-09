@@ -45,6 +45,7 @@ export function ttsStatus() {
 export function toSpeech(text) {
   return text
     .replace(/(?<=\d),(?=\d{3}(?:\D|$))/g, '')
+    .replace(/㎡당/g, '제곱미터당').replace(/KB금융/g, '케이비금융').replace(/Gachi/g, '가치').replace(/Solana/g, '솔라나').replace(/Devnet/g, '데브넷').replace(/KRWT/g, '케이알더블유티')
     .replace(/(\d)\s*㎡/g, '$1제곱미터').replace(/(\d)\s*km\b/g, '$1킬로미터').replace(/(\d)\s*m\b/g, '$1미터')
     .replace(/(\d)\s*%/g, '$1퍼센트').replace(/(\d)\s*~\s*(\d)/g, '$1에서 $2').replace(/×/g, ' 곱하기 ').replace(/÷/g, ' 나누기 ')
     .replace(/OSM/g, '오에스엠').replace(/IR/g, '아이알').replace(/AI/g, '에이아이').replace(/[·•]/g, ', ').replace(/[()（）]/g, ', ').replace(/\s+/g, ' ').trim();
@@ -60,7 +61,7 @@ export function openaiRoute() {
     ? { route, model: process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime-2.1-mini' }
     : { route, model: process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts' };
 }
-const NARRATOR = process.env.OPENAI_TTS_INSTRUCTIONS || '동네 가게를 준비하는 사람이 맞은편 한 사람에게 자기 계획을 들려준다. 편안한 한국어 대화 속도로 의미가 이어지는 말은 붙여 읽고 생각이 바뀌는 곳에서 짧게 쉰다. 금액과 단위는 한 덩어리로 읽는다. 문장마다 같은 박자를 찍거나 끝을 올리지 않는다. 원문 그대로 읽는다.';
+const NARRATOR = process.env.OPENAI_TTS_INSTRUCTIONS || '투자설명회에서 발표하는 전문 진행자의 목소리다. 차분하고 자신 있는 어조로 또렷하게 발음하고, 문장 끝은 내려서 분명하게 맺는다. 숫자·금액·거리·비율은 조금 천천히, 한 덩어리로 정확하게 읽는다. 쉼표와 문장 사이에서 짧게 쉬고, 중요한 숫자 앞에서 반 박자 쉰다. 들뜨거나 광고처럼 읽지 않는다. 원문을 한 글자도 바꾸거나 빼지 않고 그대로 읽는다.';
 
 async function openaiSpeech(text, voice, out) {
   const { model } = openaiRoute();

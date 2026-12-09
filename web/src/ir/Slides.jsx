@@ -33,7 +33,7 @@ function Compare({ s }) {
           <p className="cmp-benefit">{r.tagline || r.pros?.[0]}</p>
           <div className="cmp-bar"><i style={{ '--w': `${(r.target / maxT) * 100}%` }} /></div>
           <dl>
-            <div><dt>모집 목표</dt><dd className="num">{manwon(r.target)}</dd></div>
+            <div><dt>{s.capitalLabel || '모집 목표'}</dt><dd className="num">{manwon(r.target)}</dd></div>
             <div><dt>월 매출(가정)</dt><dd className="num">{manwon(r.revenue)}</dd></div>
             <div><dt>월 손익(가정)</dt><dd className={'num ' + (r.profit < 0 ? 'neg' : '')}>{manwon(r.profit)}</dd></div>
             <div><dt>손익분기</dt><dd className="num">{r.bep == null ? '도달 불가' : `하루 ${r.bep}건`}</dd></div>
@@ -110,7 +110,7 @@ const Pitch = ({ s }) => (
   <div className="sl-pitch">
     <p className="pt-head">{s.headline}</p>
     <p className="pt-line">{s.oneLine}</p>
-    <ol className="pt-reasons">{s.reasons.map((r, i) => <li key={r.no} style={{ '--i': i }}><span className="pt-no">{r.no}</span><div><b>{r.title}</b><ul>{r.evidence.slice(0, 1).map((e, k) => <li key={k}>{e}</li>)}</ul><em className={r.strength === '추정' ? 'est' : 'ok'}>{r.strength}</em></div></li>)}</ol>
+    <ol className="pt-reasons">{s.reasons.map((r, i) => <li key={r.no} style={{ '--i': i }}><span className="pt-no">{r.no}</span><div><b>{r.title}</b><ul>{r.evidence.slice(0, 1).map((e, k) => <li key={k}>{e}</li>)}</ul>{r.strength && r.strength !== '추정' && <em className="ok">{r.strength}</em>}</div></li>)}</ol>
     <div className="pt-foot"><span>모집 목표</span><b className="num">{manwon(s.target)}</b>{s.condition && <small>{s.condition}</small>}</div>
   </div>
 );
@@ -125,7 +125,7 @@ const Funding = ({ s }) => (
   <div className="sl-funding">
     <BudgetBreakdown budget={s} />
     <div className="sl-total"><span>총 모집 목표</span><b className="num">{manwon(s.target)}</b></div>
-    <dl className="terms"><div><dt>개인 최소 참여금</dt><dd>{s.minContribution ? manwon(s.minContribution) : '미정'}</dd></div><div><dt>모집 기한</dt><dd>{s.deadline || '미정'}</dd></div><div><dt>플랫폼 수수료</dt><dd>{s.feeRate != null ? `${s.feeRate * 100}%` : '미정'}</dd></div></dl>
+    <dl className="terms"><div><dt>개인 최소 참여금</dt><dd>{s.minContribution ? manwon(s.minContribution) : '미정'}</dd></div><div><dt>모집 기한</dt><dd>{s.deadline?.slice(0, 10) || '미정'}</dd></div><div><dt>플랫폼 수수료</dt><dd>{s.feeRate != null ? `${s.feeRate * 100}%` : '미정'}</dd></div></dl>
     {s.note && <p className="sl-note">{s.note}</p>}
   </div>
 );

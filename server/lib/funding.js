@@ -268,6 +268,11 @@ export async function executeSpend(spendId, by = 'AI') {
     tx(() => {
       if (!q.run("UPDATE spends SET status='confirmed', signature=?, executed_at=?, error=NULL WHERE id=? AND status<>'confirmed'", r.signature, now(), spendId).changes) return;
     q.run(`INSERT INTO ledger(id,venture_id,date,kind,category,memo,amount,cash_status,ref,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)`, uid('l_'), s.ventureId, now().slice(0, 10), SETUP_CODES.includes(s.budgetCode) ? 'capex' : s.budgetCode === 'wage' ? 'wage' : s.budgetCode === 'rent' ? 'rent' : s.budgetCode === 'ad' ? 'ad' : s.budgetCode === 'utility' ? 'utility' : s.budgetCode === 'restock' ? 'cogs' : 'other', s.budgetCode, s.title, -s.amount, 'settled', spendId, now());
+    const lines = s.budgetCode === 'restock' && kvGet(`reorder.${spendId}`);
+    if (lines && !kvGet(`received.${spendId}`)) {
+      for (const line of lines) q.run('UPDATE inventory SET qty=qty+?, updated_at=? WHERE venture_id=? AND sku=?', line.qty, now(), s.ventureId, line.sku);
+      kvSet(`received.${spendId}`, now());
+    }
     post({ ventureId: s.ventureId, authorName: 'AI', kind: 'spend', body: `지출 집행: ${s.title} — ${s.payeeName}에게 ${manwon(s.amount)} (${CODE_LABEL[s.budgetCode]})`, meta: { spendId, signature: r.signature } });
     });
     emit('funding', { ventureId: s.ventureId });

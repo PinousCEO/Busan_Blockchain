@@ -209,3 +209,23 @@ export function renderCommon(id, { force = false } = {}) {
   });
 }
 export async function ensureCommon() { const out = []; for (const id of Object.keys(COMMON)) out.push(await renderCommon(id)); return out; }
+
+/** 사업계획 발표(공개 사업계획만 있는 투자 기회)의 전체 영상. 발표 키가 바뀌면(대본·자료 변경) 다시 만든다. */
+export async function renderPlanVideo(ventureId) {
+  const { ventureView } = await import('./ventures.js');
+  const { planPresentation, planMedia } = await import('./plan-ir.js');
+  const { fileURLToPath } = await import('node:url');
+  const ir = planPresentation(ventureView(ventureId));
+  if (!ir) throw new Error('사업계획 발표 없음');
+  const beats = ir.scenes.flatMap((s) => s.beats);
+  if (beats.some((b) => !b.audio)) throw new Error('나레이션이 아직 없습니다 — scripts/prepare-plan-audio.mjs 를 먼저 실행하세요');
+  const total = beats.reduce((t, b) => t + b.audio.durationMs + 420, 0);
+  const tracks = beats.map((b) => ({ id: b.id, file: fileURLToPath(new URL(path.basename(b.audio.url), planMedia)) }));
+  return serial(async () => {
+    const name = `ir-plan-${ir.key}.mp4`;
+    const r = await recordPlayback(`${base()}/?render=ir&venture=${ventureId}`, tracks, total, path.join(genDir(ventureId), name));
+    const video = { url: `/media/gen/${ventureId}/${name}`, key: ir.key, seconds: r.seconds, at: now() };
+    kvSet(`planvideo.${ventureId}`, video);
+    return video;
+  });
+}

@@ -1,0 +1,240 @@
+{
+ "cluster": "devnet",
+ "programId": "9Jq8YuN7erUxvvpmSHNzNzesiHdWbxcn4BCNx7wFGEaZ",
+ "programExplorer": "https://explorer.solana.com/address/9Jq8YuN7erUxvvpmSHNzNzesiHdWbxcn4BCNx7wFGEaZ?cluster=devnet",
+ "ventureId": "vault-demo-20261208103948",
+ "venture": "hikPEQNUrUeV7jV4ATj1vY7V3ZarpKTfzFNB7fHaNbe",
+ "ventureExplorer": "https://explorer.solana.com/address/hikPEQNUrUeV7jV4ATj1vY7V3ZarpKTfzFNB7fHaNbe?cluster=devnet",
+ "vault": "Ab8sMiTUcHDXJk3wcqEkKXDDcWu3FnhmoCzzg5LiW2ZN",
+ "vaultExplorer": "https://explorer.solana.com/address/Ab8sMiTUcHDXJk3wcqEkKXDDcWu3FnhmoCzzg5LiW2ZN?cluster=devnet",
+ "mint": "6Nddo1B6M16hWkxwViGYwKt8kzb9DmHAnHBfG2Pkn6WW",
+ "at": "2026-12-08T10:40:50.510Z",
+ "deposited": 10000000,
+ "spent": 4000000,
+ "refunded": 6000000,
+ "rules": {
+  "1": "알 수 없는 명령",
+  "2": "운영자 서명이 아님",
+  "3": "계정이 맞지 않음",
+  "4": "중단된 사업",
+  "5": "중단되지 않은 사업",
+  "6": "금액이 0",
+  "7": "예치 기록 없음",
+  "8": "승인한 예치액이 과반에 못 미침",
+  "9": "이미 집행된 지출안",
+  "10": "지출안의 수취 계좌와 다름",
+  "11": "이미 환급함",
+  "12": "예치자 본인 소유 계좌가 아님",
+  "13": "계산 범위 초과",
+  "14": "이미 승인함"
+ },
+ "steps": [
+  {
+   "label": "준비 — 참여자 3명·시공 업체의 KRWT 계좌 개설과 테스트 KRWT 발행",
+   "signature": "3eYtDKF4nuHo6jwfHEXud7fdd9UbAi9FC4LasJXE5yvQLuxt4GEgube5zBYEEnhG8QvzAHFJnFQa9eLwTb6X6zMw",
+   "slot": 530795367,
+   "kind": "setup",
+   "explorer": "https://explorer.solana.com/tx/3eYtDKF4nuHo6jwfHEXud7fdd9UbAi9FC4LasJXE5yvQLuxt4GEgube5zBYEEnhG8QvzAHFJnFQa9eLwTb6X6zMw?cluster=devnet"
+  },
+  {
+   "label": "사업 금고 개설 — 금고 토큰 계좌의 소유자는 프로그램 주소(PDA)",
+   "signature": "56ArBM9y8JMnqfvwnr2A69eEEYkKxun8zW2b82Berf1hCt4Mwumn58Ab8KtshZ8boSWgJV1dCpnSDdyAzndM8iH5",
+   "slot": 530795371,
+   "kind": "init",
+   "explorer": "https://explorer.solana.com/tx/56ArBM9y8JMnqfvwnr2A69eEEYkKxun8zW2b82Berf1hCt4Mwumn58Ab8KtshZ8boSWgJV1dCpnSDdyAzndM8iH5?cluster=devnet"
+  },
+  {
+   "label": "참여자 A 예치 5,000,000 KRWT — 본인 지갑 서명",
+   "signature": "647MfnJQmUHP5H4sWJEwNHnm2LZ589HJu2rtx9udyfWvhCzxihezo3iATqgGN5DpNjZrPDdcC2KoLq7fdnXDeXZB",
+   "slot": 530795376,
+   "kind": "deposit",
+   "wallet": "8VFnbLcuuE6ogdq8cEAmj18GSw5BxqhtizYjXfRAQA4Z",
+   "amount": 5000000,
+   "explorer": "https://explorer.solana.com/tx/647MfnJQmUHP5H4sWJEwNHnm2LZ589HJu2rtx9udyfWvhCzxihezo3iATqgGN5DpNjZrPDdcC2KoLq7fdnXDeXZB?cluster=devnet"
+  },
+  {
+   "label": "참여자 B 예치 3,000,000 KRWT — 본인 지갑 서명",
+   "signature": "3nm54SLmkXNbJfnwNZapnfFMf5v1ogJpfasCNGYPArsUbZoCvqZw9WvGAbqGpmFPbjgjMFj3TiHrs1Wm7ZwRMBKq",
+   "slot": 530795382,
+   "kind": "deposit",
+   "wallet": "HmEFR7wenA75zfZ9JFGQX9ra4hpjnapTqUKq2d7kRNZL",
+   "amount": 3000000,
+   "explorer": "https://explorer.solana.com/tx/3nm54SLmkXNbJfnwNZapnfFMf5v1ogJpfasCNGYPArsUbZoCvqZw9WvGAbqGpmFPbjgjMFj3TiHrs1Wm7ZwRMBKq?cluster=devnet"
+  },
+  {
+   "label": "참여자 C 예치 2,000,000 KRWT — 본인 지갑 서명",
+   "signature": "3jovXUnAQe9WQrNEvX1XWAxVt5WKyYPXuACy4kRQ5jJNcjRNUGNsmhjLDvRUn3c8rJbs2oYYb1SV282WhX4Vt5iH",
+   "slot": 530795387,
+   "kind": "deposit",
+   "wallet": "D1KXokS2Zy5PWKc5R5wba9d7UnQPePnw4SHFDAVu8PRE",
+   "amount": 2000000,
+   "explorer": "https://explorer.solana.com/tx/3jovXUnAQe9WQrNEvX1XWAxVt5WKyYPXuACy4kRQ5jJNcjRNUGNsmhjLDvRUn3c8rJbs2oYYb1SV282WhX4Vt5iH?cluster=devnet"
+  },
+  {
+   "label": "지출안 등록 — 시공 업체 계좌로 4,000,000 KRWT (수취 계좌·금액·근거 해시 고정)",
+   "signature": "24t3TvYPBZECgwChXfa3FLWSsezUhvcugxQoEy9WThytfkKuT71FHAfak44Yarms7aWhqCn48ApdDUHGZVkLYpVh",
+   "slot": 530795428,
+   "kind": "propose",
+   "amount": 4000000,
+   "memo": "인테리어 1차 공정(철거·전기) 대금 — 검수 사진과 견적서 해시",
+   "explorer": "https://explorer.solana.com/tx/24t3TvYPBZECgwChXfa3FLWSsezUhvcugxQoEy9WThytfkKuT71FHAfak44Yarms7aWhqCn48ApdDUHGZVkLYpVh?cluster=devnet"
+  },
+  {
+   "label": "승인 없이 집행 시도",
+   "signature": "393fQ3oWf8RmqzdH8MXWv3sMTUa8C3hzTpc64NNawgnhdw63TUrGBCyDExCbqni5uncbXCaARsK6mhEgSvWsJAci",
+   "slot": 530795433,
+   "rejected": {
+    "code": 8,
+    "reason": "승인한 예치액이 과반에 못 미침"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/393fQ3oWf8RmqzdH8MXWv3sMTUa8C3hzTpc64NNawgnhdw63TUrGBCyDExCbqni5uncbXCaARsK6mhEgSvWsJAci?cluster=devnet"
+  },
+  {
+   "label": "참여자 C 승인(예치액 20%)",
+   "signature": "4QJE3ATScXMYGMDXzeDQXyUC6RGgajyX2Ma3tHTcfKeM2mnKKXPJS74zvZvKZFK8D93RyP7qZFhXMX3gyE8t5ikU",
+   "slot": 530795437,
+   "kind": "approve",
+   "wallet": "D1KXokS2Zy5PWKc5R5wba9d7UnQPePnw4SHFDAVu8PRE",
+   "explorer": "https://explorer.solana.com/tx/4QJE3ATScXMYGMDXzeDQXyUC6RGgajyX2Ma3tHTcfKeM2mnKKXPJS74zvZvKZFK8D93RyP7qZFhXMX3gyE8t5ikU?cluster=devnet"
+  },
+  {
+   "label": "승인 20%에서 집행 시도",
+   "signature": "52pXpQ6pYJDLzQxTMy4NaozmA1Gp9KLHZLPsGhE8UJSHfyB9vSXKHvRCMTUojEnjEZAnHoFXsRc3Gtw4MWrPAe1d",
+   "slot": 530795451,
+   "rejected": {
+    "code": 8,
+    "reason": "승인한 예치액이 과반에 못 미침"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/52pXpQ6pYJDLzQxTMy4NaozmA1Gp9KLHZLPsGhE8UJSHfyB9vSXKHvRCMTUojEnjEZAnHoFXsRc3Gtw4MWrPAe1d?cluster=devnet"
+  },
+  {
+   "label": "참여자 C가 같은 지출안을 다시 승인 시도",
+   "signature": "323Ba6y35DMjpRfXReuV6JVQYbiKVXZMD6psjo2hTTp69nnxj3gDtwDN3ByTMioVsvak2RPeE8BKeRjivQgvU9fg",
+   "slot": 530795461,
+   "rejected": {
+    "code": 14,
+    "reason": "이미 승인함"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/323Ba6y35DMjpRfXReuV6JVQYbiKVXZMD6psjo2hTTp69nnxj3gDtwDN3ByTMioVsvak2RPeE8BKeRjivQgvU9fg?cluster=devnet"
+  },
+  {
+   "label": "참여자 A 승인(누적 70%)",
+   "signature": "5JSpVYwio9r9yAPFUHmoYRxsKatt1AMufsPwyaBDbJk9TSGv752JVMUzWxKabXvPHSTnzfY9N2HE7FErumMNadgk",
+   "slot": 530795480,
+   "kind": "approve",
+   "wallet": "8VFnbLcuuE6ogdq8cEAmj18GSw5BxqhtizYjXfRAQA4Z",
+   "explorer": "https://explorer.solana.com/tx/5JSpVYwio9r9yAPFUHmoYRxsKatt1AMufsPwyaBDbJk9TSGv752JVMUzWxKabXvPHSTnzfY9N2HE7FErumMNadgk?cluster=devnet"
+  },
+  {
+   "label": "운영자가 수취 계좌를 자기 계좌로 바꿔 집행 시도",
+   "signature": "53hh2CspEYYbF1YJz9iVxRsBLSN8hmaCFm3tmirf3jgPcRncsBGXiatrhKMfhM6ieoLoZ5KZaQ2kosLgrAKiNToY",
+   "slot": 530795484,
+   "rejected": {
+    "code": 10,
+    "reason": "지출안의 수취 계좌와 다름"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/53hh2CspEYYbF1YJz9iVxRsBLSN8hmaCFm3tmirf3jgPcRncsBGXiatrhKMfhM6ieoLoZ5KZaQ2kosLgrAKiNToY?cluster=devnet"
+  },
+  {
+   "label": "지출 집행 — 금고에서 시공 업체로 4,000,000 KRWT",
+   "signature": "57TJNubkCdRHUQSSHHR3umR88FxTgpz2fpfPKLcAdgrGK7zy2RVfT88hwqRB8LjEbR594RCrQpQ533CEFqsBCbU",
+   "slot": 530795495,
+   "kind": "execute",
+   "amount": 4000000,
+   "explorer": "https://explorer.solana.com/tx/57TJNubkCdRHUQSSHHR3umR88FxTgpz2fpfPKLcAdgrGK7zy2RVfT88hwqRB8LjEbR594RCrQpQ533CEFqsBCbU?cluster=devnet"
+  },
+  {
+   "label": "같은 지출안을 한 번 더 집행 시도",
+   "signature": "5A5eZui8aaw1TFHz75TXPbfq3K4bi8wzVuznuSNsXukCozqjbr4GZqDpKLkHTUCYRCnecwCyiyeY6zhzXXRWr5sf",
+   "slot": 530795515,
+   "rejected": {
+    "code": 9,
+    "reason": "이미 집행된 지출안"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/5A5eZui8aaw1TFHz75TXPbfq3K4bi8wzVuznuSNsXukCozqjbr4GZqDpKLkHTUCYRCnecwCyiyeY6zhzXXRWr5sf?cluster=devnet"
+  },
+  {
+   "label": "중단 전 환급 시도",
+   "signature": "iw2BprPvWgFzwvS3vgC2byhuao8eJ2PdKXbJPgwLxgcCB1CkCtvCaa51W56w8XeWGVGP3xMkTAUsMK549PUSP5r",
+   "slot": 530795520,
+   "rejected": {
+    "code": 5,
+    "reason": "중단되지 않은 사업"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/iw2BprPvWgFzwvS3vgC2byhuao8eJ2PdKXbJPgwLxgcCB1CkCtvCaa51W56w8XeWGVGP3xMkTAUsMK549PUSP5r?cluster=devnet"
+  },
+  {
+   "label": "사업 중단 — 남은 6,000,000 KRWT를 환급 재원으로 고정",
+   "signature": "4kNA8bCYcWEAH74PXqEWa9eASVxc56SRfSTueruxtB8XUxVzY8F1CxkfsqWyWEoUsYBVviMd86Wa1P5qzHUFH2KH",
+   "slot": 530795532,
+   "kind": "halt",
+   "explorer": "https://explorer.solana.com/tx/4kNA8bCYcWEAH74PXqEWa9eASVxc56SRfSTueruxtB8XUxVzY8F1CxkfsqWyWEoUsYBVviMd86Wa1P5qzHUFH2KH?cluster=devnet"
+  },
+  {
+   "label": "중단 뒤 새 예치 시도",
+   "signature": "4DVeFAsZLCRZh6Nbzn5bz3FMpLHhENPBo7JSnstJAK81t9dABNTgnqxiEedmrwZtBQcQEUNtxq8qpFqNpLa1d9e5",
+   "slot": 530795552,
+   "rejected": {
+    "code": 4,
+    "reason": "중단된 사업"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/4DVeFAsZLCRZh6Nbzn5bz3FMpLHhENPBo7JSnstJAK81t9dABNTgnqxiEedmrwZtBQcQEUNtxq8qpFqNpLa1d9e5?cluster=devnet"
+  },
+  {
+   "label": "운영자가 참여자 A의 환급금을 자기 계좌로 받으려는 시도",
+   "signature": "3nUGyAyYdcNbrT6txop28a32iV1RSuHtHqjpJaFYWtBtFiT3YJUkTb7TLuRaAtw11SR7chtG5tokLiXseFpvwpnM",
+   "slot": 530795556,
+   "rejected": {
+    "code": 12,
+    "reason": "예치자 본인 소유 계좌가 아님"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/3nUGyAyYdcNbrT6txop28a32iV1RSuHtHqjpJaFYWtBtFiT3YJUkTb7TLuRaAtw11SR7chtG5tokLiXseFpvwpnM?cluster=devnet"
+  },
+  {
+   "label": "참여자 A 환급 3,000,000 KRWT — 남은 잔액 × 예치 비율",
+   "signature": "UUAAtt6JMtzNYdUyDV4hP9S7xetwWhMn4L98GJ5aMtA29tRShuKcsFt85hqnb6f5phJCMM45yLRvCxkQT47PoSz",
+   "slot": 530795566,
+   "kind": "refund",
+   "wallet": "8VFnbLcuuE6ogdq8cEAmj18GSw5BxqhtizYjXfRAQA4Z",
+   "amount": 3000000,
+   "explorer": "https://explorer.solana.com/tx/UUAAtt6JMtzNYdUyDV4hP9S7xetwWhMn4L98GJ5aMtA29tRShuKcsFt85hqnb6f5phJCMM45yLRvCxkQT47PoSz?cluster=devnet"
+  },
+  {
+   "label": "참여자 B 환급 1,800,000 KRWT — 남은 잔액 × 예치 비율",
+   "signature": "4zB8M4Gw1kf4KDhhnwt6yjYumYDBEZdCUFQ81m6ATR3RW9Y3aDURpXSQeYgNy1zaeDH16V68DzEwjJX65wYp6GZE",
+   "slot": 530795586,
+   "kind": "refund",
+   "wallet": "HmEFR7wenA75zfZ9JFGQX9ra4hpjnapTqUKq2d7kRNZL",
+   "amount": 1800000,
+   "explorer": "https://explorer.solana.com/tx/4zB8M4Gw1kf4KDhhnwt6yjYumYDBEZdCUFQ81m6ATR3RW9Y3aDURpXSQeYgNy1zaeDH16V68DzEwjJX65wYp6GZE?cluster=devnet"
+  },
+  {
+   "label": "참여자 C 환급 1,200,000 KRWT — 남은 잔액 × 예치 비율",
+   "signature": "2v5AZRm84NVYtHgtaRMGJRCWGE8SjELwttiJha5qtLfLeTEv3Fehuuuccbzu6qHM9YLaHjv3HeyLobAgFnnL3Rfr",
+   "slot": 530795594,
+   "kind": "refund",
+   "wallet": "D1KXokS2Zy5PWKc5R5wba9d7UnQPePnw4SHFDAVu8PRE",
+   "amount": 1200000,
+   "explorer": "https://explorer.solana.com/tx/2v5AZRm84NVYtHgtaRMGJRCWGE8SjELwttiJha5qtLfLeTEv3Fehuuuccbzu6qHM9YLaHjv3HeyLobAgFnnL3Rfr?cluster=devnet"
+  },
+  {
+   "label": "참여자 A 환급을 한 번 더 시도",
+   "signature": "agg5rwXgHDnGkfdhjMHwRMD51PGXScR1iqscJobjXLVwjxMBViXCzKB2BKHGFHy6cXd4wPP26gjS17shfYfBPhM",
+   "slot": 530795616,
+   "rejected": {
+    "code": 11,
+    "reason": "이미 환급함"
+   },
+   "kind": "reject",
+   "explorer": "https://explorer.solana.com/tx/agg5rwXgHDnGkfdhjMHwRMD51PGXScR1iqscJobjXLVwjxMBViXCzKB2BKHGFHy6cXd4wPP26gjS17shfYfBPhM?cluster=devnet"
+  }
+ ]
+}

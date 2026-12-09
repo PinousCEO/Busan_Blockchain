@@ -29,7 +29,7 @@ export async function buildDeck(ventureId) {
 
   const pptx = new Pptx();
   pptx.layout = 'LAYOUT_WIDE';
-  pptx.title = v.name; pptx.author = '부산 트윈 AI';
+  pptx.title = v.name; pptx.author = 'Gachi AI';
   let n = 0;
   const slide = (title, key, kicker) => {
     const s = pptx.addSlide();
@@ -57,7 +57,7 @@ export async function buildDeck(ventureId) {
   t.addText(v.name, { x: 1.05, y: 0.95, w: 11.5, h: 1.2, fontFace: FONT, fontSize: 40, bold: true, color: 'FFFFFF' });
   t.addText(v.plan.tagline || '', { x: 1.05, y: 2.25, w: 11, h: 0.6, fontFace: FONT, fontSize: 16, color: 'D9D5CC' });
   t.addText([`위치  ${l.address}`, `추천안  ${rec.name}`, `모집 목표  ${manwon(rec.calc.target)}  (설립비 + 초기 운영자금) × 1.30`].join('\n'), { x: 1.05, y: 3.3, w: 11, h: 1.4, fontFace: FONT, fontSize: 14, color: 'FFFFFF', lineSpacingMultiple: 1.4 });
-  t.addText(`부산 트윈에서 공개한 공동창업 제안\n작성 ${now().slice(0, 10)} · 사업계획 v${v.planVersion}${ir ? ` · IR v${ir.version}` : ''}`, { x: 1.05, y: 6.2, w: 11.5, h: 0.8, fontFace: FONT, fontSize: 10, color: 'A9B1B8' });
+  t.addText(`Gachi에서 공개한 공동창업 제안\n작성 ${now().slice(0, 10)} · 사업계획 v${v.planVersion}${ir ? ` · IR v${ir.version}` : ''}`, { x: 1.05, y: 6.2, w: 11.5, h: 0.8, fontFace: FONT, fontSize: 10, color: 'A9B1B8' });
 
   // AI의 추천과 근거(결론 먼저)
   const P = S.pitch;
@@ -154,9 +154,9 @@ export async function buildDeck(ventureId) {
   s.addText('수익은 가정에 따른 계산값이며 실적이 아닙니다.', { x: 6.88, y: 4.8, w: 6, h: 0.3, fontFace: FONT, fontSize: 10, color: GREY });
 
   // 모집·의결
-  s = slide('모집 조건과 공동 의결 항목', 'funding');
+  s = slide(v.funding?.simulation ? '모의 투자 조건과 공동 의결 항목' : '모집 조건과 공동 의결 항목', 'funding');
   const F = S.funding;
-  s.addTable([[head('항목'), head('내용')], [cell('총 모집 목표'), cell(manwon(F.target), { bold: true })], [cell('구성'), cell(`설립비 ${manwon(F.setup)} + 초기 운영자금 ${manwon(F.opex)} + 예비비 30% ${manwon(F.reserve)}`)], [cell('개인 최소 참여금'), cell(F.minContribution ? manwon(F.minContribution) : '미정')], [cell('모집 기한'), cell(F.deadline || '미정')], [cell('플랫폼 수수료'), cell(F.feeRate != null ? `${F.feeRate * 100}%` : '미정')], [cell('자금 보관'), cell('사업별 Solana 에스크로(사업 간 자금 분리)')]],
+  s.addTable([[head('항목'), head('내용')], [cell('총 모집 목표'), cell(manwon(F.target), { bold: true })], [cell('구성'), cell(`설립비 ${manwon(F.setup)} + 초기 운영자금 ${manwon(F.opex)} + 예비비 30% ${manwon(F.reserve)}`)], [cell('개인 최소 참여금'), cell(F.minContribution ? manwon(F.minContribution) : '미정')], [cell('모집 기한'), cell(v.funding?.simulation ? '참여 탭에서 현재 기한 확인' : F.deadline || '미정')], [cell('플랫폼 수수료'), cell(F.feeRate != null ? `${F.feeRate * 100}%` : '미정')], [cell('자금 보관'), cell('사업별 Solana 에스크로(사업 간 자금 분리)')]],
     { x: 0.45, y: 1.45, w: 6.3, colW: [1.9, 4.4], border: { type: 'solid', color: 'D0CBC0', pt: 0.5 }, rowH: 0.42 });
   s.addText('공동 의결 항목', { x: 7.1, y: 1.4, w: 5.8, h: 0.35, fontFace: FONT, fontSize: 13, bold: true, color: INK });
   bullets(s, S.governance.items, 7.1, 1.8, 5.8, 3.6, { fontSize: 12 });

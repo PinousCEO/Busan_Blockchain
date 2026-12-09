@@ -46,7 +46,7 @@ function speak(url, text, onDone, durationMs) {
   if (window.__render && durationMs) { timer = setTimeout(done, durationMs + 420); return; }
   const byTimer = () => { timer = setTimeout(done, Math.max(2200, (text.length * 95) / (p.rate || 1))); };
   // 브라우저 음성(Edge·Chrome의 한국어 음성)을 고른 경우: 같은 문장을 브라우저가 읽는다
-  if (p.voice && p.voice !== 'server' && !p.muted && !window.__render && window.speechSynthesis) {
+  if (((p.voice && p.voice !== 'server') || !url) && !p.muted && !window.__render && window.speechSynthesis) {
     const u = new SpeechSynthesisUtterance(text); const v = window.speechSynthesis.getVoices().find((x) => x.voiceURI === p.voice);
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'ko-KR';
     u.rate = p.rate || 1; u.onend = () => { timer = setTimeout(done, 350); }; u.onerror = () => { if (my === token) byTimer(); };

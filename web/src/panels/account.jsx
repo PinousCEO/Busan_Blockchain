@@ -8,6 +8,7 @@ import WalletPicker, { authenticateWallet } from './WalletPicker.jsx';
 import { manwon } from '@shared/model.js';
 import { PROCESS_STEPS, VOTE_RULE } from '@shared/policy.js';
 import { selectVenture } from '../actions.js';
+import { NetChip } from './next.jsx';
 
 export async function refreshMe() {
   const token = localStorage.getItem('bt.token');
@@ -45,7 +46,8 @@ function useOutside(ref, on, close) {
   }, [on]);
 }
 
-export const Logo = ({ s = 28 }) => <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 16 6l11 19" fill="none" stroke="#F0441F" strokeWidth="3.4" strokeLinejoin="round" strokeLinecap="round" /><circle cx="16" cy="21" r="3" fill="#F0441F" /></svg>;
+// Gachi 로고: 같이·가게의 ㄱ 두 개를 겹쳤다(큰 ㄱ 주홍, 작은 ㄱ 글자색)
+export const Logo = ({ s = 28 }) => <svg width={s} height={s} viewBox="0 0 32 32" aria-hidden="true"><path d="M6 8.5H25.5V26" fill="none" stroke="#F0441F" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" /><path d="M6 17.2H16.6V26" fill="none" stroke="currentColor" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 // 오른쪽 위: 이용 안내 + (☰ · 프로필) 버튼과 짧은 메뉴
 export function AccountDock() {
@@ -57,6 +59,7 @@ export function AccountDock() {
   const go = (patch) => set({ acct: null, ...patch });
   return (
     <div className="dock" ref={ref}>
+      <NetChip />
       <button className="pill txt" onClick={() => set({ acct: 'guide' })}>이용 안내</button>
       <button className={'pill acct' + (open ? ' open' : '')} onClick={() => set({ acct: open ? null : 'menu' })} aria-label="계정 메뉴" aria-expanded={open}>
         <Icon n="list" s={17} />
@@ -289,7 +292,7 @@ export function MyPage() {
   const joined = me.joinedAt ? ` · ${me.joinedAt.slice(0, 4)}년 ${Number(me.joinedAt.slice(5, 7))}월 가입` : '';
   return (
     <div className="mypage">
-      <header className="mp-bar"><button className="mp-logo" onClick={() => set({ acct: null })}><Logo s={30} />부산 트윈</button><span className="sp" /><AccountDock /></header>
+      <header className="mp-bar"><button className="mp-logo" onClick={() => set({ acct: null })}><Logo s={30} />Gachi</button><span className="sp" /><AccountDock /></header>
       <div className="mp-body">
         <h1>내 페이지</h1>
         <p className="mp-sub"><b>{me.nickname}</b><span> · {me.role === 'admin' ? '플랫폼 운영자' : '회원'}{joined} · </span><button className="u" onClick={() => set({ acct: null })}>지도로 돌아가기</button></p>

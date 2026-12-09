@@ -5,6 +5,7 @@ import { GROUPS, archetype } from '@shared/catalog.js';
 import { manwon } from '@shared/model.js';
 import { selectDistrict, selectVenture, selectListing, requestPlan } from '../actions.js';
 import { twinRef, showCue } from '../ir/player.js';
+import { FundLine } from './next.jsx';
 
 const thumb = (id) => ({ backgroundImage: `url(/media/gen/${id}/cue-site.png)` });
 
@@ -18,6 +19,7 @@ function VentureCard({ v, on, i }) {
         <b>{v.name}</b>
         <span className="sub">{v.recommended ? v.recommended.replace(/\(가제\)/g, '').trim() : v.address}</span>
         {!held && v.target && <strong>모집 목표 {manwon(v.target)}</strong>}
+        <FundLine v={v} />
       </span>
     </button></li>
   );
@@ -69,7 +71,7 @@ function Regions() {
         const n = mine.length, c = listings.filter((l) => l.sigungu === d.name).length;
         return (<li key={d.name} style={{ '--i': i }}><button onClick={() => selectDistrict(d.name)}>
           <b>{d.name}</b><span className="d-bar"><i style={{ '--w': `${(d.stores / maxStores) * 100}%` }} /></span><span className="d-n">{d.stores.toLocaleString()}</span>
-          {(n > 0 || c > 0) && <span className="d-tags">{n > 0 && <em className="has">투자 기회 {n}{open ? ` · 공개 ${open}` : ''}</em>}{c > 0 && <em>후보 공간 {c}</em>}</span>}
+          {(n > 0 || c > 0) && <span className="d-tags">{n > 0 && <em className="has">투자 기회 {n}{open && open !== n ? ` · 공개 ${open}` : ''}</em>}{c > 0 && <em>후보 공간 {c}</em>}</span>}
         </button></li>);
       })}</ul>}
       {view === 'ventures' && <>
