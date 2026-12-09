@@ -25,18 +25,18 @@ export class Director {
   constructor(container, handlers = {}) {
     this.h = handlers;
     this.zone = null; this.site = null;
-    this.markers = { ventures: new Map(), listings: new Map(), tags: [], site: null, districts: [] };
+    this.markers = { ventures: new Map(), tags: [], site: null, districts: [] };
     this.groupsOn = Object.fromEntries(Object.keys(GROUPS).map((g) => [g, true]));
     this.layersOn = { stores: true, listings: true, ventures: true, grid: true, buildings: true, districts: true, facilities: false, hours: false };
     this.raf = new Set(); this.cueActive = false;
     const map = this.map = new maplibregl.Map({
       container, style: buildStyle(), ...BUSAN_VIEW, maxBounds: BUSAN_BOUNDS, minZoom: 9.2, maxZoom: 19.5, maxPitch: 78,
-      attributionControl: false, localIdeographFontFamily: "'Pretendard Variable', Pretendard, 'Malgun Gothic', sans-serif", canvasContextAttributes: { antialias: true, preserveDrawingBuffer: true },
+      attributionControl: false, localIdeographFontFamily: "'Pretendard Variable', Pretendard, 'Malgun Gothic', sans-serif", canvasContextAttributes: { antialias: true, preserveDrawingBuffer: !!handlers.__r },
     });
     map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
     map.touchZoomRotate.enableRotation();
     map.keyboard.enable();
-    this.ready = new Promise((res) => map.on('load', () => { this._setup(); res(); }));
+    this.ready = new Promise((res) => map.once(handlers.__r ? 'load' : 'style.load', () => { this._setup(); res(); }));
     for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) { this.h.onUserMove?.(); } });
     map.on('move', () => this.h.onMove?.(this.view()));
   }
@@ -74,9 +74,16 @@ export class Director {
     map.addLayer({ id: 'lift', type: 'fill-extrusion', source: 'lift', paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': 0, 'fill-extrusion-opacity': 0.9 } });
     map.addLayer({ id: 'facil-dot', type: 'circle', source: 'facil', layout: { visibility: 'none' }, paint: { 'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-color': TEAL, 'circle-stroke-width': 2.4 } });
 
+    src('listings');
+    map.addLayer({ id: 'listing-points', type: 'circle', source: 'listings', layout: { visibility: this.h.__r ? 'none' : 'visible' }, paint: {
+      'circle-radius': 5, 'circle-color': '#fff', 'circle-stroke-width': 2,
+      'circle-stroke-color': ['case', ['get', 'priced'], TEAL, INK],
+    } });
     map.on('mousemove', 'district-fill', (e) => this._hoverDistrict(e.features[0]?.id));
     map.on('mouseleave', 'district-fill', () => this._hoverDistrict(null));
     map.on('click', (e) => {
+      const listing = map.queryRenderedFeatures(e.point, { layers: ['listing-points'] })[0];
+      if (listing) return this.h.onListingClick?.(listing.properties.id);
       const hit = map.queryRenderedFeatures(e.point, { layers: ['stores-hl', 'stores-dot'] })[0];
       if (hit) return this.h.onStoreClick?.(hit.properties, e.lngLat);
       if (map.getZoom() < 13.2) { const d = map.queryRenderedFeatures(e.point, { layers: ['district-fill'] })[0]; if (d) this.h.onDistrictClick?.(d.properties.name); }
@@ -182,18 +189,13 @@ export class Director {
   }
 
   setListings(list, ventureListingIds = new Set()) {
-    for (const m of this.markers.listings.values()) m.remove();
-    this.markers.listings.clear();
-    for (const l of list) {
-      if (ventureListingIds.has(l.id)) continue;
-      const el = document.createElement('button');
-      el.className = 'mk-listing' + (l.monthlyRent?.value != null ? ' listed' : '');
-      el.innerHTML = '<i></i>';
-      el.title = l.title;
-      el.onclick = (e) => { e.stopPropagation(); this.h.onListingClick?.(l.id); };
-      this.markers.listings.set(l.id, new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([l.lng, l.lat]).addTo(this.map));
-    }
-    this._applyLayerVisibility();
+    this.map.getSource('listings').setData({
+      type: 'FeatureCollection',
+      features: list.filter(l => !ventureListingIds.has(l.id)).map(l => ({
+        type: 'Feature', properties: { id: l.id, priced: l.monthlyRent?.value != null },
+        geometry: { type: 'Point', coordinates: [l.lng, l.lat] },
+      })),
+    });
   }
 
   // ── 구역 상세 ────────────────────────────────────────────────────────────
@@ -226,7 +228,7 @@ export class Director {
     const L = this.layersOn;
     vis('stores-dot', L.stores); vis('grid-3d', L.grid); vis('building-3d', L.buildings); vis('district-line', L.districts);
     vis('facil-dot', L.facilities || this._cueFacil); vis('hours-dot', L.hours || this._cueHours);
-    for (const m of this.markers.listings.values()) m.getElement().style.display = L.listings ? '' : 'none';
+    vis('listing-points', L.listings && !this.h.__r);
     for (const m of this.markers.ventures.values()) m.getElement().style.display = L.ventures ? '' : 'none';
     if (L.hours && !this._cueHours && this.zone) this._hoursData(4, 21);
   }

@@ -42,7 +42,14 @@ export default function (app) {
   }));
   app.get('/api/zone/summary', wrap(async (req, res) => res.json(await C.tradeArea(Number(req.query.lat), Number(req.query.lng), Math.min(800, Number(req.query.r) || 300)))));
 
-  app.get('/api/listings', (req, res) => res.json(L.searchListings({ sigungu: req.query.sigungu || undefined, limit: 400 }).filter((l) => l.provider !== 'test').map((l) => ({ ...l, building: l.building ? { ...l.building, ring: l.building.ring } : null }))));
+  app.get('/api/listings', (req, res) => {
+    const rows = L.searchListings({ sigungu: req.query.sigungu || undefined, limit: 400 }).filter(l => l.provider !== 'test');
+    if (req.query.view !== 'map') return res.json(rows);
+    res.json(rows.map(({ id, title, sigungu, lat, lng, monthlyRent, deposit, status }) => ({
+      id, title, sigungu, lat, lng, monthlyRent: { value: monthlyRent?.value }, deposit: { value: deposit?.value },
+      status: { vacancy: { label: status?.vacancy?.label } },
+    })));
+  });
   // 후보 공간마다 주변 상권과 업종 적합도(상가정보·인구·OSM으로 계산, AI 호출 없음)
   app.get('/api/listings/:id/screening', wrap(async (req, res) => {
     const l = L.getListing(req.params.id);

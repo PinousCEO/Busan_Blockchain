@@ -149,7 +149,8 @@ export default function App() {
           conceptId:q.get('concept'),spaceComparison:spaceLink,photoUrl:q.get('photo'),onPrimaryReady:background}).catch(e=>{showError(e);background();});
       } else {
         const mapLoaded=startMap();
-        await Promise.all([bootstrap(),mapLoaded]).catch(showError);
+        await bootstrap().catch(showError);
+        if (renderMode) await mapLoaded;
         if (closed) return;
         setReady(true);
       }

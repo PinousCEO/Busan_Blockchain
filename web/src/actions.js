@@ -6,13 +6,13 @@ const mine = new Set(); // 내가 보낸 질문(답이 오면 자동 재생)
 
 export async function bootstrap() {
   const [status, catalog, city, ventures, listings, mcp, tasks] = await Promise.all([
-    api('/api/status'), api('/api/catalog'), api('/api/city'), api('/api/ventures'), api('/api/listings'), api('/api/mcp'), api('/api/tasks?limit=120'),
+    api('/api/status'), api('/api/catalog'), api('/api/city'), api('/api/ventures'), api('/api/listings?view=map'), api('/api/mcp'), api('/api/tasks?limit=120'),
   ]);
   set({ status, catalog, city, ventures, listings, mcp, tasks });
 }
 
 export async function reloadVentures() { set({ ventures: await api('/api/ventures') }); }
-export async function reloadListings() { set({ listings: await api('/api/listings') }); }
+export async function reloadListings() { set({ listings: await api('/api/listings?view=map') }); }
 
 export function selectDistrict(name) {
   set({ district: name });
