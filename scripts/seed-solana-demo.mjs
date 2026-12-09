@@ -24,7 +24,7 @@ function openDemoRounds() {
 // publicSnapshot: 원본 DB가 없으면 저장소에 포함한 공개 사업 자료를 쓴다(검증 스크립트는 가상 매장을 쓴다)
 export function seedSolanaDemo(source, { publicSnapshot = false } = {}) {
   if (kvGet('demo.solanaSeeded')) {
-    if (publicSnapshot) refreshBundledNarration();
+    if (publicSnapshot && !(process.env.RENDER_GIT_COMMIT && kvGet('demo.renderBuildCommit') === process.env.RENDER_GIT_COMMIT)) refreshBundledNarration();
     return syncPublished(source);
   }
   const hasSource = source && fs.existsSync(source);
