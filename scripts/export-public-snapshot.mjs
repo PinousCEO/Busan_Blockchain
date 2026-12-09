@@ -97,7 +97,7 @@ for (const p of points) {
 }
 
 const snapshot = {
-  note: '부산 트윈 공개 열람용 자료. 회원·지갑·거래·운영 기록은 포함하지 않는다.',
+  note: 'Gachi 공개 열람용 자료. 회원·지갑·거래·운영 기록은 포함하지 않는다.',
   exportedAt: new Date().toISOString(),
   datasets: all('SELECT * FROM datasets').map(plain),
   city, stores: [...stores.values()], listings, ventures, osm,

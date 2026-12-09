@@ -1,0 +1,22 @@
+[package]
+name = "venture-vault"
+version = "0.1.0"
+edition = "2021"
+description = "Gachi 사업 금고 — 예치액 과반이 승인한 지출만 나가는 Solana 프로그램"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+pinocchio = "0.9"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+overflow-checks = true
+strip = true
+
+[workspace]

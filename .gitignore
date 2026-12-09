@@ -16,3 +16,7 @@ data/app.db*
 data/app.devnet.db*
 data/*.log
 data/verify-flow-result.json
+
+# Solana 프로그램 빌드 산출물
+programs/*/target*/
+data/submission/

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>가치 · 투자금의 경로</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#142632;color:#f5f3ec;font-family:"Noto Sans KR","Malgun Gothic",sans-serif}
+#stage {width:1280px;height:720px;position:absolute;overflow:hidden;transform-origin:top left;background:#142632}
+#scene {position:absolute;width:1280px;height:720px;left:-14px;top:124px;transform:scale(.79);transform-origin:0 0}
+#scene canvas,.film-shade {position:absolute;inset:0;width:1280px;height:720px}
+.film-shade {background:linear-gradient(180deg,#142632 0%,transparent 22%,transparent 88%,#142632)}
+.harbour,.cutaway,.evidence,.scene-result,[hidden] {display:none!important}
+header {position:absolute;top:33px;left:44px}
+header small {font-size:16px;color:#b2c6c5}
+h1 {margin:5px 0 0;font-size:38px;letter-spacing:-.045em}
+.map-label {position:absolute;transform:translate(-50%,-100%);font-size:0;color:#f4f7ef}
+.map-label:before {content:attr(data-place);display:block;font-size:24px;font-weight:750;line-height:1.3;padding:2px 11px;background:#213640}
+.map-label[data-place=bank]:before {content:'운영사'}
+.protected .map-label[data-place=bank]:before {content:'A 금고'}
+.map-label[data-place=wallets]:before {content:'투자자'}
+.map-label[data-tone=bad]:before {background:#ffab8f;color:#452218}
+.map-label[data-tone=good]:before {background:#9eeac0;color:#163324}
+.map-label[data-tone=gold]:before {background:#ebff75;color:#223026}
+aside {position:absolute;right:41px;top:191px;width:248px;font-variant-numeric:tabular-nums}
+aside h2 {font-size:18px;color:#c7d4d3;margin:0 0 18px;font-weight:550}
+dl {margin:0}dl div {display:flex;justify-content:space-between;align-items:baseline;padding:15px 0;border-top:1px solid #4b6166}
+dt {color:#dbe4df;font-size:17px}dd {margin:0;font-size:23px;font-weight:700}dd[data-tone=bad] {color:#ffab8f}dd[data-tone=good] {color:#9eeac0}
+#result {margin:24px 0 0;font-size:18px;font-weight:650;line-height:1.55;color:#e3ebea;word-break:keep-all}
+</style>
+<main id="stage"><div id="scene"></div><header><small>자금 흐름　/　가상 사례</small><h1 id="heading"></h1></header>
+<aside><h2 id="owner"></h2><dl><div><dt id="balanceName"></dt><dd id="balance"></dd></div><div><dt>A 시공업체</dt><dd id="paidA"></dd></div><div><dt>B 임대료</dt><dd id="paidB"></dd></div><div><dt>C 공사비</dt><dd id="paidC"></dd></div></dl><p id="result"></p></aside></main>
+<script src="assets/twin/geography.js"></script><script src="assets/twin/film.js"></script><script>
+const stage=document.getElementById('stage');
+const twin=createPitchTwin(document.querySelector('#scene'),{centered:true,lockedOverview:true});
+const labels=Object.fromEntries([...document.querySelectorAll('[data-place]')].map(el=>[el.dataset.place,el]));
+const field=id=>document.getElementById(id);
+function amount(key){const el=labels[key];const m=!el.hidden && el.textContent.match(/([\d,]+)만/);return m?m[1]+'만 원':'0원';}
+function show(t){
+ const scene=t<4?1:t<12.5?2:3;
+ const clock=scene===1?3.2+t*2.6:scene===2?(t-4)*1.7:3.2+(t-12.5)*2.05;
+ twin.draw(scene,clock,true); stage.classList.toggle('protected',scene===3);
+ field('heading').textContent=['','투자자는 A 점포를 골랐습니다','운영사가 다른 점포에 돈을 쓰면','A 사업 금고로 같은 돈을 모으면'][scene];
+ field('owner').textContent=scene===3?'사업별 금고에서 지급':'운영사 계좌에서 지급';
+ field('balanceName').textContent=scene===3?'금고 잔액':'계좌 잔액';
+ field('balance').textContent=amount('bank');
+ for(const key of ['A','B','C']){
+   const el=field('paid'+key);el.textContent=(scene===2&&key!=='A'||scene===3&&key==='A')?amount(key):'0원';
+   el.dataset.tone=el.textContent==='0원'?'':scene===2?'bad':'good';
+ }
+ field('result').textContent=!labels.result.hidden?labels.result.textContent.replace(/^[×✓]\s*/,''):scene===2&&clock>12?'A 점포에 지급된 공사비는 0원입니다.':'';
+}
+function fit(){stage.style.transform='scale('+Math.min(innerWidth/1280,innerHeight/720)+')'}fit();addEventListener('resize',fit);
+window.film={show};show(0);
+</script></html>

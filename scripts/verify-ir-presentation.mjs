@@ -53,7 +53,9 @@ test('장의 안내를 읽거나 대안을 빼거나 탈락시킨 대본은 저�
   beat.text = '찬방은 퇴근길에, 빨래방은 큰 이불을 말릴 때 편해요.';
   assert.ok(check().some(s => s.includes('산책 간식점')));
   beat.text = '찬방은 예약할 수 있습니다. 빨래방과 간식점은 고르지 않았습니다.';
-  assert.ok(check().some(s => s.includes('장점을 설명')));
+  assert.ok(check().some(s => s.includes('제안하는 근거')));
+  beat.text = '찬방은 반경 500m 안에 같은 업종이 없고, 빨래방은 가까운 곳이 645m 거리이며, 간식점은 직원과 얘기하며 고르는 게 매력입니다.';
+  assert.ok(check().some(s => s.includes('꾸미는 말')));
   beat.text = '찬방과 빨래방과 간식점의 고객은 현장에서 확인합니다.';
   assert.ok(check().some(s => s.includes('조사 절차')));
 });

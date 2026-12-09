@@ -25,7 +25,7 @@ async function member(name, role) {
   const m = await must('POST', '/api/auth/join', { nickname: `${name}${stamp}`, passcode: 'test-1234' });
   const kp = nacl.sign.keyPair();
   const address = bs58.encode(kp.publicKey);
-  const sig = nacl.sign.detached(new TextEncoder().encode(`부산 트윈 지갑 연결: ${m.id}`), kp.secretKey);
+  const sig = nacl.sign.detached(new TextEncoder().encode(`Gachi 지갑 연결: ${m.id}`), kp.secretKey);
   await must('POST', '/api/wallets/link', { address, signature: Buffer.from(sig).toString('base64'), kind: 'test' }, m.token);
   return { ...m, kp, address, role };
 }
@@ -264,7 +264,7 @@ async function fullFlow() {
   await must('POST', `/api/ventures/${vid}/issues`, { kind: 'facility', body: '검증: 냉장 쇼케이스 온도 경고 1회' }, manager.token);
   const day = await must('POST', `/api/ventures/${vid}/close-day`, { date: dates[2] }, manager.token);
   ok('AI 일일 운영 보고(매출·비용·재고·문제·다음 할 일)', !!day.report.headline && Array.isArray(day.report.next), day.report.headline);
-  ok('재고 부족 → 필요한 수량·비용의 발주안', !!day.order && day.order.lines.length > 0 && day.order.total > 0, `${day.order?.lines.length}개 품목 ${won(day.order?.total || 0)} · ${day.order?.routine ? '반복 발주 범위' : '의결 필요'}`);
+  ok('재고 부족 → 필요한 수량·비용의 발주안', !day.order?.spendId && !day.order?.proposalId && !!day.order && day.order.lines.length > 0 && day.order.total > 0, `${day.order?.lines.length}개 품목 ${won(day.order?.total || 0)} · 매니저 검토용`);
   const d1 = await must('GET', `/api/ventures/${vid}/operations`, null, ps[0].token);
   ok('회계상 손익과 사용 가능 현금, 내 분배 대상 금액을 따로 표시', d1.totals.profit !== undefined && d1.cash.vault != null && d1.mine && d1.distributable.amount >= 0, `손익 ${won(d1.totals.profit)}, 금고 ${won(d1.cash.vault)}, 분배 가능 ${won(d1.distributable.amount)}, 내 몫 ${won(d1.mine.accrued)}`);
   ok('매출 전액을 곧바로 나누지 않음', d1.distributable.amount < d1.totals.revenue, `매출 ${won(d1.totals.revenue)} > 분배 가능 ${won(d1.distributable.amount)}`);

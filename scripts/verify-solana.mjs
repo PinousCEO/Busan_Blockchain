@@ -99,7 +99,7 @@ async function signAndDeposit(index, amount, context) {
   const { status, mint, root, vault, runningTotal } = context;
   const signer = Keypair.generate(), wallet = signer.publicKey.toBase58();
   const member = await api('/api/auth/join', { nickname: '모의' + (index + 1) + stamp, passcode: randomUUID() });
-  const signature = Buffer.from(nacl.sign.detached(new TextEncoder().encode('부산 트윈 지갑 연결: ' + member.id), signer.secretKey)).toString('base64');
+  const signature = Buffer.from(nacl.sign.detached(new TextEncoder().encode('Gachi 지갑 연결: ' + member.id), signer.secretKey)).toString('base64');
   await api('/api/wallets/link', { address: wallet, signature, kind: 'test' }, member.token);
   const ata = getAssociatedTokenAddressSync(new PublicKey(mint), signer.publicKey).toBase58();
   const issuance = await api('/api/wallets/faucet', { address: wallet, amount }, member.token);

@@ -17,7 +17,7 @@ const tokens = { member: await login('참여자나brijd'), manager: await login(
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const click = (sel) => `(()=>{const el=document.querySelector(${JSON.stringify(sel)});el?.click();return !!el})()`;
 const clickText = (sel, text) => `(()=>{const el=[...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.textContent.includes(${JSON.stringify(text)}));el?.click();return !!el})()`;
-const scrollTo = (sel) => `(()=>{const el=document.querySelector(${JSON.stringify(sel)});const b=document.querySelector('.panel-body');if(el&&b)b.scrollTop=el.offsetTop-12;return !!el})()`;
+const scrollTo = (sel) => `(()=>{const el=document.querySelector(${JSON.stringify(sel)});el?.scrollIntoView({block:'start'});return !!el})()`;
 
 const SHOTS = [
   ['01-home', '/', null, []],
